@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
-import { filesToMutate } from "./files-to-mutate.ts";
+import { filesToMutate, unselectableFiles } from "./files-to-mutate.ts";
 
 const DEFAULT_BASE = "origin/main";
 const STRYKER_PACKAGE = "@stryker-mutator/core/package.json";
@@ -12,6 +12,10 @@ function git(...args: string[]): string {
 
 function gitPaths(...args: string[]): string[] {
   return git(...args, "-z").split("\0").filter(Boolean);
+}
+
+function indented(files: string[]): string {
+  return files.map((file) => `  ${file}`).join("\n");
 }
 
 const BASE_FLAG = "--base";
@@ -58,7 +62,15 @@ if (files.length === 0) {
   process.exit(0);
 }
 
-console.log(`Mutating ${files.length} file(s) changed against ${base}:\n${files.map((file) => `  ${file}`).join("\n")}\n`);
+const unselectable = unselectableFiles(files);
+if (unselectable.length > 0) {
+  console.error(
+    `Stryker's --mutate splits on commas and reads glob characters as patterns, so it can't select:\n${indented(unselectable)}\nRename them, or run npx stryker run --mutate <patterns> yourself.`
+  );
+  process.exit(1);
+}
+
+console.log(`Mutating ${files.length} file(s) changed against ${base}:\n${indented(files)}\n`);
 
 const { status, error } = spawnSync(
   process.execPath,

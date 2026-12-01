@@ -1,4 +1,4 @@
-import { filesToMutate } from "./files-to-mutate.ts";
+import { filesToMutate, unselectableFiles } from "./files-to-mutate.ts";
 
 describe("filesToMutate", () => {
   it("keeps TypeScript source under src/", () => {
@@ -20,5 +20,16 @@ describe("filesToMutate", () => {
     ["a lint config under src/", "src/search-strategies/regex/eslint.config.js"]
   ])("leaves out %s", (_label, file) => {
     expect(filesToMutate([file])).toEqual([]);
+  });
+});
+
+describe("unselectableFiles", () => {
+  it("passes over a plain path", () => {
+    expect(unselectableFiles(["src/search-strategies/regex/lean-search-strategy.ts"])).toEqual([]);
+  });
+
+  it.each([",", "*", "?", "[", "]", "{", "}", "(", ")", "\\"])("picks out a path containing %s", (character) => {
+    const file = `src/a${character}b.ts`;
+    expect(unselectableFiles([file])).toEqual([file]);
   });
 });
