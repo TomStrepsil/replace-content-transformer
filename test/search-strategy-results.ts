@@ -14,6 +14,12 @@ type MatchResult<TMatch = string> =
 
 type CanonicalSegment = { isMatch: boolean; text: string };
 
+/** What {@link collectSearchStrategyResults} reports, before and at end of stream. */
+type CollectedResults<TMatch> = {
+  results: MatchResult<TMatch>[];
+  settledResults: MatchResult<TMatch>[];
+};
+
 function resultToString<TMatch>(
   strategy: Pick<SearchStrategy<unknown, TMatch>, "matchToString">,
   result: MatchResult<TMatch>
@@ -145,10 +151,20 @@ function collectCanonicalSearchStrategyResults<TState, TMatch = string>(
   strategy: SearchStrategy<TState, TMatch>,
   chunks: string[]
 ): { segments: CanonicalSegment[]; output: string } {
-  const { results, settledResults } = collectSearchStrategyResults(
+  return canonicalResultsOf(
     strategy,
-    chunks
+    collectSearchStrategyResults(strategy, chunks)
   );
+}
+
+/**
+ * The results of {@link collectSearchStrategyResults}, reduced as by
+ * {@link collectCanonicalSearchStrategyResults}.
+ */
+function canonicalResultsOf<TMatch>(
+  strategy: Pick<SearchStrategy<unknown, TMatch>, "matchToString">,
+  { results, settledResults }: CollectedResults<TMatch>
+): { segments: CanonicalSegment[]; output: string } {
   const segments: CanonicalSegment[] = [];
 
   function append(isMatch: boolean, text: string): void {
@@ -313,6 +329,16 @@ function outputWhenGuardThrows<TState, TMatch>(
   return { threw: false, output: output + strategy.flush(state) };
 }
 
+/** The stream indices of each match from {@link collectSearchStrategyResults}. */
+function streamIndicesOf<TMatch>({
+  results,
+  settledResults
+}: CollectedResults<TMatch>): StreamIndices[] {
+  return [...results, ...settledResults].flatMap((result) =>
+    result.isMatch ? [result.streamIndices] : []
+  );
+}
+
 /**
  * Reduce the matches from {@link collectSearchStrategyResults} over a regex
  * strategy to plain data, so runs over different splits or strategies can be
@@ -321,10 +347,7 @@ function outputWhenGuardThrows<TState, TMatch>(
 function regexMatchDetailsOf({
   results,
   settledResults
-}: {
-  results: MatchResult<StreamRegexMatch>[];
-  settledResults: MatchResult<StreamRegexMatch>[];
-}) {
+}: CollectedResults<StreamRegexMatch>) {
   return [...results, ...settledResults]
     .filter((result) => result.isMatch)
     .map(({ content, streamIndices }) => ({
@@ -342,6 +365,7 @@ export type { CanonicalSegment, GuardedStrategy, MatchResult };
 export {
   asMatch,
   asText,
+  canonicalResultsOf,
   collectCanonicalSearchStrategyResults,
   collectPausedSearchStrategyResults,
   collectSearchStrategyResults,
@@ -351,5 +375,6 @@ export {
   processChunkResults,
   regexMatchDetailsOf,
   settleResults,
-  sinkInto
+  sinkInto,
+  streamIndicesOf
 };

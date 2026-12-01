@@ -23,9 +23,9 @@ A function can return synchronously for some matches and asynchronously for othe
 
 Output arrives in as few chunks as possible. With a `stopReplacingSignal`, a Node consumer gets it piece by piece instead, so it can stop replacements as soon as it sees something (see [Stopping on output](./cancellation.md#stopping-on-output)).
 
-## `LookaheadTransformEngine`
+## [`LookaheadTransformEngine`](../src/engines/lookahead-transform-engine/README.md)
 
-Scans ahead and starts later matches' replacements while earlier ones are still in flight, keeping output in order. A `ConcurrencyStrategy` bounds and orders the work, and `nested()` re-scans a replacement's output. See [`LookaheadTransformEngine`](../src/engines/lookahead-transform-engine/README.md).
+Scans ahead and starts later matches' replacements while earlier ones are still in flight, keeping output in order. A `ConcurrencyStrategy` bounds and orders the work, and `nested()` re-scans a replacement's output.
 
 ## Driving an engine
 
