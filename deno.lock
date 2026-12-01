@@ -3,7 +3,7 @@
   "specifiers": {
     "npm:@arethetypeswrong/cli@~0.18.5": "0.18.5",
     "npm:@eslint/js@^10.0.1": "10.0.1_eslint@10.15.0",
-    "npm:@fast-check/vitest@0.5": "0.5.0_vitest@5.0.4_@types+node@25.7.0_@vitest+coverage-v8@5.0.4_tsx@4.23.15",
+    "npm:@fast-check/vitest@0.6": "0.6.0_vitest@5.0.4",
     "npm:@types/bun@^1.4.4": "1.4.4",
     "npm:@types/deno@^2.5.0": "2.5.0",
     "npm:@types/node@^25.7.0": "25.7.0",
@@ -541,8 +541,8 @@
         "levn"
       ]
     },
-    "@fast-check/vitest@0.5.0_vitest@5.0.4_@types+node@25.7.0_@vitest+coverage-v8@5.0.4_tsx@4.23.15": {
-      "integrity": "sha512-Kgbj2smuq1P4OhGKuPATs5i2fAxNmGbJ/zSmTrzWhQSLUrHREbKWgv9WGbNUOXcx77q6joLVMmTygyXuwP2Bog==",
+    "@fast-check/vitest@0.6.0_vitest@5.0.4": {
+      "integrity": "sha512-X3A1Ndio77TDU/pktvFFLVVDbrBoRVcgt6bPDsVOOYVqXxBjxvI4VKy8MgSUn4PJzikvRb8LM3IAlbiqpNMfCQ==",
       "dependencies": [
         "fast-check",
         "vitest"
@@ -2206,7 +2206,7 @@
       "dependencies": [
         "npm:@arethetypeswrong/cli@~0.18.5",
         "npm:@eslint/js@^10.0.1",
-        "npm:@fast-check/vitest@0.5",
+        "npm:@fast-check/vitest@0.6",
         "npm:@types/bun@^1.4.4",
         "npm:@types/deno@^2.5.0",
         "npm:@types/node@^25.7.0",
