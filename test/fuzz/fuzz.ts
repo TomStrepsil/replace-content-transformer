@@ -58,9 +58,11 @@ function fuzz<Ts extends unknown[]>(
   gaps: Record<string, (...values: Ts) => boolean> = {}
 ): void {
   const replayed = env.get("FUZZ_PROPERTY");
+  const anotherReplayed = Boolean(replayed) && replayed !== property;
+  const findingIt = anotherReplayed ? vitestIt.skip : vitestIt;
   const named = `${property}: ${title}`;
   const parameters = { ...fuzzParameters(property), plugins: [recordingPlugin(property, inject("fuzz")) as never] };
-  (replayed && replayed !== property ? it.skip : it).prop(arbitraries as never, parameters)(named, (...values: unknown[]) => {
+  (anotherReplayed ? it.skip : it).prop(arbitraries as never, parameters)(named, (...values: unknown[]) => {
     fc.pre(!Object.values(gaps).some((inGap) => inGap(...(values as Ts))));
     return check(...(values as Ts));
   });
@@ -68,9 +70,9 @@ function fuzz<Ts extends unknown[]>(
     const counterexample = finding.counterexample as Ts;
     const replay = async () => check(...counterexample);
     if (finding.status === "open") {
-      vitestIt.fails(`${property}: open finding ${file}`, replay);
+      findingIt.fails(`${property}: open finding ${file}`, replay);
     } else {
-      vitestIt(`${property}: inherent finding ${file}`, async () => {
+      findingIt(`${property}: inherent finding ${file}`, async () => {
         expect(finding.why, "an inherent finding has to say why the gap is accepted").toBeTypeOf("string");
         expect(
           finding.gap !== undefined && Object.hasOwn(gaps, finding.gap) && gaps[finding.gap](...counterexample),

@@ -44,7 +44,7 @@ The properties live beside the code they test, as `*.property.test.ts`, as unit 
 
 ## Replaying a failure
 
-A failure reports the shrunk counterexample, and the seed and path that replay it. Each property draws its own seed, so replay only the property that failed, by the name that leads its title. `FUZZ_PROPERTY` skips every other property, and `FUZZ_PATH` needs it:
+A failure reports the shrunk counterexample, and the seed and path that replay it. Each property draws its own seed, so replay only the property that failed, by the name that leads its title. `FUZZ_PROPERTY` skips every other property and the replays of its findings, and `FUZZ_PATH` needs it:
 
 ```bash
 FUZZ_PROPERTY=RegexSearchStrategy/matches-native FUZZ_SEED=-1631965467 FUZZ_PATH="39:6:4" npm run test:fuzz
