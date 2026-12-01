@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The state a built-in search strategy creates is internal to it, so `RegexSearchState` no longer shows `buffer` or `streamOffset`: an engine gets it from `createState()` and passes it back
+- The README says `searchStrategyFactory` picks a strategy from its input where possible, and leaves `LookaheadTransformEngine` to the [Engines](./engines.md#lookaheadtransformengine) guide
 
 ### Fixed
 
