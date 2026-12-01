@@ -5,6 +5,7 @@
 import { expect, inject, it as vitestIt } from "vitest";
 import { fc, it } from "@fast-check/vitest";
 import { findingsOf, outcomeOf, recordingPlugin, type Outcome } from "./findings.ts";
+import env from "../vitest.env.js";
 
 declare module "vitest" {
   export interface ProvidedContext {
@@ -32,7 +33,7 @@ function integerFrom(name: string, value: string, form: RegExp): number {
  * `FUZZ_PATH` replays the property named by `FUZZ_PROPERTY`.
  */
 function fuzzParameters(property: string): Pick<fc.Parameters, "numRuns" | "seed" | "path"> {
-  const { FUZZ_RUNS: runs, FUZZ_SEED: seed, FUZZ_PATH: path, FUZZ_PROPERTY: replayed } = process.env;
+  const [runs, seed, path, replayed] = ["FUZZ_RUNS", "FUZZ_SEED", "FUZZ_PATH", "FUZZ_PROPERTY"].map(env.get);
   if (path && !replayed) throw new Error("FUZZ_PATH replays one property: name it with FUZZ_PROPERTY");
   const fuzzing = inject("fuzz");
   const chosenSeed = seed || (fuzzing ? RANDOM_SEED : String(FIXED_SEED));
@@ -56,7 +57,7 @@ function fuzz<Ts extends unknown[]>(
   check: (...values: Ts) => void | Promise<void>,
   gaps: Record<string, (...values: Ts) => boolean> = {}
 ): void {
-  const { FUZZ_PROPERTY: replayed } = process.env;
+  const replayed = env.get("FUZZ_PROPERTY");
   const named = `${property}: ${title}`;
   const parameters = { ...fuzzParameters(property), plugins: [recordingPlugin(property, inject("fuzz")) as never] };
   (replayed && replayed !== property ? it.skip : it).prop(arbitraries as never, parameters)(named, (...values: unknown[]) => {
