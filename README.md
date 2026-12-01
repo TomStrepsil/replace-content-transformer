@@ -80,7 +80,7 @@ The [recipes](./docs/recipes.md) go further: replacement functions, regular expr
 | [`RegexSearchStrategy`](./src/search-strategies/regex/README.md)                          | A regular expression, [with limitations](./src/search-strategies/regex/README.md#limitations) | `/x+?/`                                         |
 | [`LeanRegexSearchStrategy`](./src/search-strategies/regex/README.md#lean-bundles)         | The same, for a smaller bundle                                                                | —                                               |
 
-`searchStrategyFactory` picks a strategy from its input. Constructing one directly gives a smaller bundle. Every strategy caps how much it holds back with `maxBufferLength`; see [Search strategies](./docs/search-strategies.md).
+`searchStrategyFactory` picks a strategy from its input, where possible. Constructing one directly gives a smaller bundle. Every strategy caps how much it holds back with `maxBufferLength`; see [Search strategies](./docs/search-strategies.md).
 
 ### 2. How to replace: an engine
 
@@ -107,7 +107,6 @@ The [recipes](./docs/recipes.md) go further: replacement functions, regular expr
 - [Stopping and cancelling](./docs/cancellation.md) - `stopReplacingSignal`, the context `signal`, and stream cancellation
 - [Search strategies](./docs/search-strategies.md) - choosing one, and the buffer limit
 - [Engines](./docs/engines.md) - replacement forms
-- [`LookaheadTransformEngine`](./src/engines/lookahead-transform-engine/README.md) - concurrency, backpressure, `nested()` recursion
 - [Compatibility](./docs/compatibility.md) - runtimes and browsers
 
 ## 🌐 Compatibility

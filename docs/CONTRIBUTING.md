@@ -32,16 +32,17 @@ Please be respectful and constructive in all interactions. We aim to maintain a 
 
 ### Scripts
 
-| Script                     | Does                                                                   |
-| -------------------------- | ---------------------------------------------------------------------- |
-| `npm test`                 | Runs the tests                                                         |
-| `npm run test:watch`       | Runs the tests in watch mode                                           |
-| `npm run test:ci`          | Runs the tests with coverage, as CI does                               |
-| `npm run lint`             | Lints the code                                                         |
-| `npm run build`            | Builds `lib/`                                                          |
-| `npm run bench`            | Benchmarks the string anchor strategy on Node                          |
-| `npm run bench:runtimes`   | The same, on each of Node, Deno and Bun that is installed              |
-| `npm run bench:algorithms` | Compares algorithms, most of them unexported references                |
+| Script                     | Does                                                                        |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `npm test`                 | Runs the tests                                                              |
+| `npm run test:watch`       | Runs the tests in watch mode                                                |
+| `npm run test:ci`          | Runs the tests with coverage, as CI does                                    |
+| `npm run test:fuzz`        | Runs the property-based split fuzzing with a large budget and a random seed |
+| `npm run lint`             | Lints the code                                                              |
+| `npm run build`            | Builds `lib/`                                                               |
+| `npm run bench`            | Benchmarks the string anchor strategy on Node                               |
+| `npm run bench:runtimes`   | The same, on each of Node, Deno and Bun that is installed                   |
+| `npm run bench:algorithms` | Compares algorithms, most of them unexported references                     |
 
 See [Benchmarks](../test/benchmarks/README.md) for the rest.
 
@@ -167,13 +168,15 @@ Production code doesn't carry explanatory comments (see [Code Style](#-code-styl
 - `"flushes buffered partial content before passthrough when abort is set between chunks"`
 - `"preserves non-match tail content from a chunk that ended mid-nesting"`
 
-If you find yourself writing a comment to explain some code, first try to make the code explain itself. Pull the expression into a variable, constant or helper whose name says what it means, e.g. `const isMidMatch = state.currentNeedleIndex > 0` rather than a bare comparison with a comment beside it. Only when the logic still isn't self-documenting, typically because the *why* depends on stream behaviour the code can't show, put that extra detail in the test description. When the code changes, the test fails, so the explanation can't silently go stale the way a comment can.
+If you find yourself writing a comment to explain some code, first try to make the code explain itself. Pull the expression into a variable, constant or helper whose name says what it means, e.g. `const isMidMatch = state.currentNeedleIndex > 0` rather than a bare comparison with a comment beside it. Only when the logic still isn't self-documenting, typically because the _why_ depends on stream behaviour the code can't show, put that extra detail in the test description. When the code changes, the test fails, so the explanation can't silently go stale the way a comment can.
 
 Group related cases under nested `describe` blocks named for the behaviour area (`"nested matches"`, `"cross-chunk processing"`, `"stream offset tracking"`). Use `it.each` / `describe.each` when the same assertion runs over a table of inputs.
 
 ### Chunk boundaries
 
 Correct behaviour shouldn't depend on where the stream happens to be split. Any new search strategy, or any fix to how one buffers across chunks, should come with a test asserting the same matches at every split of the input.
+
+The `*.property.test.ts` files check the same rule over generated haystacks, anchors or patterns, and splits, against a non-streaming reference (see [Fuzzing](../test/fuzz/README.md)). A new strategy should get one. Run `npm run test:fuzz` before merging a strategy or buffering change. It records each failure it finds in `test/fuzz/findings/`, which `npm test` replays (see [Findings](../test/fuzz/README.md#findings)).
 
 ### Further reading
 

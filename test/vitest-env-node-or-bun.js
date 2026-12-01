@@ -1,5 +1,9 @@
 /* global process */
 
+export function get(name) {
+  return process.env[name];
+}
+
 export function isCI() {
-  return process.env.CI === "true";
+  return get("CI") === "true";
 }

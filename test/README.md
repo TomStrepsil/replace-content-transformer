@@ -6,6 +6,7 @@ See also:
 
 - [`benchmarks/harnesses/`](./benchmarks/harnesses/README.md): the common wrapper that lets every search strategy run through the same validation and benchmark scenarios
 - [`benchmarks/`](./benchmarks/README.md): performance benchmarks
+- [`fuzz/`](./fuzz/README.md): property-based fuzzing of split invariance, and its findings
 
 ## Utilities
 
@@ -41,10 +42,11 @@ See also:
 [`search-strategy-results.ts`](./search-strategy-results.ts) drives a `SearchStrategy` directly, without an engine:
 
 - `collectSearchStrategyResults(strategy, chunks)` runs every chunk, then settles what the strategy still holds (`settle`, or `flush` when it has none). Its `output` must always reproduce the input exactly. It throws if a scan stops advancing, so a runaway loop fails the test instead of exhausting memory.
-- `collectCanonicalSearchStrategyResults(strategy, chunks)` merges adjacent non-match text into single segments. Two runs over the same input split differently must produce identical segments.
+- `collectCanonicalSearchStrategyResults(strategy, chunks)` merges adjacent non-match text into single segments. Two runs over the same input split differently must produce identical segments. `canonicalResultsOf(strategy, collected)` does the same to results already collected.
 - `collectStoppedSearchStrategyResults(strategy, chunks, limit)` stops at the `limit`th match, as an engine does once `stopReplacingSignal` aborts, then emits `flush()` and the unwritten chunks. Its `output` must reproduce the input exactly.
 - `collectPausedSearchStrategyResults(strategy, chunks)` stops at every match and carries on with `processChunk("")` (or `settle` again), as an engine does when every replacement is asynchronous. Its results must equal an uninterrupted run's.
 - `processChunkResults(strategy, haystack, state)` and `settleResults(strategy, state)` collect what one call reports, and `sinkInto(results)` is the `MatchSink` behind them.
+- `streamIndicesOf(collected)` gives the `streamIndices` of each match in the collected results.
 - `regexMatchDetailsOf(collected)` reduces the matches in a regex strategy's collected results to plain data (captures, `index`, groups, `indices`, `streamIndices`), so two runs can be compared with `toEqual`.
 
 ## Chunk boundaries
@@ -59,3 +61,5 @@ Correct behaviour shouldn't depend on where the stream happens to be split. [`sp
 Combine these with `collectCanonicalSearchStrategyResults` to assert the same matches come out at every split. See `expectSameMatchesAtEverySplit` in [`src/search-strategies/regex/search-strategy.test.ts`](../src/search-strategies/regex/search-strategy.test.ts) for the pattern.
 
 That suite drives the regex strategy over every split of each pattern in a curated table, asserting the same matches however the input is split, equal to the non-streaming result, and that the output reproduces the input exactly. The table includes the shapes most exposed to chunk boundaries: eager quantifiers, alternation branches that could still grow, a terminator the pattern's own body can consume, and lookaheads whose assertion reaches past the text the match consumes. What may vary with the split is how much is buffered (see [Unbounded Quantifiers](../src/search-strategies/regex/README.md#️-unbounded-quantifiers)), not the matches, except where a chunk ends more than 64 characters into the text a backreference repeats (see [Backreferences](../src/search-strategies/regex/README.md#️-backreferences)).
+
+[`fuzz/`](./fuzz/README.md) checks the same rule over generated haystacks, patterns and splits.
