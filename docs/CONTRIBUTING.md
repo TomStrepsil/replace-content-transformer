@@ -38,6 +38,7 @@ Please be respectful and constructive in all interactions. We aim to maintain a 
 | `npm run test:watch`       | Runs the tests in watch mode                                                |
 | `npm run test:ci`          | Runs the tests with coverage, as CI does                                    |
 | `npm run test:fuzz`        | Runs the property-based split fuzzing with a large budget and a random seed |
+| `npm run test:mutation`    | Mutation-tests the files under `src/` changed against `origin/main`         |
 | `npm run lint`             | Lints the code                                                              |
 | `npm run build`            | Builds `lib/`                                                               |
 | `npm run bench`            | Benchmarks the string anchor strategy on Node                               |
@@ -177,6 +178,12 @@ Group related cases under nested `describe` blocks named for the behaviour area 
 Correct behaviour shouldn't depend on where the stream happens to be split. Any new search strategy, or any fix to how one buffers across chunks, should come with a test asserting the same matches at every split of the input.
 
 The `*.property.test.ts` files check the same rule over generated haystacks, anchors or patterns, and splits, against a non-streaming reference (see [Fuzzing](../test/fuzz/README.md)). A new strategy should get one. Run `npm run test:fuzz` before merging a strategy or buffering change. It records each failure it finds in `test/fuzz/findings/`, which `npm test` replays (see [Findings](../test/fuzz/README.md#findings)).
+
+### Mutation testing
+
+`npm run test:mutation` runs [StrykerJS](https://stryker-mutator.io/) over the files under `src/` that differ from the merge base with `origin/main`, committed or not (`-- --base <ref>` compares with another). Stryker works on a copy in `.stryker-tmp/`, so `src/` is never edited, and `--incremental` reuses earlier results for code and tests that haven't changed. Other options are passed to `stryker run`. The report is written to `reports/mutation/mutation.html`.
+
+There is no score threshold. Each mutant that survives in code the PR changes should either be killed by a new test, or listed in the PR as equivalent, with why: a mutant that only changes how much work is done, not the output, is likely in performance-only paths, and only a test counting the work can tell it apart. List equivalent mutants in the PR rather than adding `// Stryker disable` comments to the source. CI runs the same on PRs that change `src/`, without failing them, and uploads the report as an artifact.
 
 ### Further reading
 
