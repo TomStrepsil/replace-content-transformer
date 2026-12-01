@@ -1,0 +1,46 @@
+name: Mutation testing
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ["src/**"]
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    name: Mutation testing (changed files)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+
+      - name: Restore earlier results for this PR
+        uses: actions/cache@v6
+        with:
+          path: reports/mutation/stryker-incremental.json
+          key: stryker-incremental-${{ github.event.pull_request.number }}-${{ github.sha }}
+          restore-keys: stryker-incremental-${{ github.event.pull_request.number }}-
+
+      - name: Run Stryker on the changed files
+        run: corepack npm run test:mutation -- --base origin/${{ github.base_ref }}
+
+      - name: Upload the HTML report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mutation-report
+          path: reports/mutation/mutation.html
+          if-no-files-found: ignore

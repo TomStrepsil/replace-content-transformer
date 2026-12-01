@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import env from "./test/vitest.env.js";
 
 const isCI = env.isCI();
@@ -6,6 +6,7 @@ const isCI = env.isCI();
 export default defineConfig(({ mode }) => ({
   test: {
     include: ["**/*.test.ts"],
+    exclude: [...configDefaults.exclude, ".stryker-tmp/**"],
     globals: true,
     provide: { fuzz: mode === "fuzz" },
     ...(mode === "fuzz" ? { testTimeout: 0 } : {}),
