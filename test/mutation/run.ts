@@ -1,9 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { BASE_FLAG, splitBase } from "./base-argument.ts";
 import { filesToMutate, unselectableFiles } from "./files-to-mutate.ts";
 
-const DEFAULT_BASE = "origin/main";
 const STRYKER_PACKAGE = "@stryker-mutator/core/package.json";
 
 function git(...args: string[]): string {
@@ -18,18 +18,13 @@ function indented(files: string[]): string {
   return files.map((file) => `  ${file}`).join("\n");
 }
 
-const BASE_FLAG = "--base";
-
-function splitBase(args: string[]): { base: string; strykerArgs: string[] } {
-  const at = args.findIndex((arg) => arg === BASE_FLAG || arg.startsWith(`${BASE_FLAG}=`));
-  if (at === -1) return { base: DEFAULT_BASE, strykerArgs: args };
-  const [flag, inline] = args[at].split(/=(.*)/s);
-  const base = inline ?? args[at + 1];
-  if (!base || base.startsWith("-")) {
-    console.error(`${flag} needs a git ref, such as ${BASE_FLAG} origin/main`);
+function baseOrExit(args: string[]): ReturnType<typeof splitBase> {
+  try {
+    return splitBase(args);
+  } catch (error) {
+    console.error((error as Error).message);
     process.exit(1);
   }
-  return { base, strykerArgs: args.toSpliced(at, inline === undefined ? 2 : 1) };
 }
 
 function mergeBaseWith(base: string): string {
@@ -48,7 +43,7 @@ function strykerBin(): string {
   return join(dirname(packageJson), bin.stryker);
 }
 
-const { base, strykerArgs } = splitBase(process.argv.slice(2));
+const { base, strykerArgs } = baseOrExit(process.argv.slice(2));
 
 const mergeBase = mergeBaseWith(base);
 const changed = [
