@@ -52,21 +52,25 @@ function copyTooling(repoRoot: string, into: string): void {
   });
 }
 
-function dependenciesOf(packageDirectory: string): string[] {
-  const { dependencies = {} } = JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8"));
-  return Object.keys(dependencies);
+const RUNTIME_DEPENDENCY_FIELDS = ["dependencies"];
+const ROOT_RUNTIME_DEPENDENCY_FIELDS = ["dependencies", "peerDependencies"];
+
+function dependenciesOf(packageDirectory: string, fields: string[]): string[] {
+  const manifest = JSON.parse(readFileSync(path.join(packageDirectory, "package.json"), "utf8"));
+  return fields.flatMap((field) => Object.keys(manifest[field] ?? {}));
 }
 
-function copyDependencies(repoRoot: string, into: string): void {
+/** The package's runtime dependencies, peer dependencies included, and theirs, copied from this checkout's install into `into`. */
+export function copyDependencies(repoRoot: string, into: string): void {
   const copied = new Set<string>();
   const copy = (name: string) => {
     if (copied.has(name)) return;
     copied.add(name);
     const installed = path.join(repoRoot, "node_modules", name);
     cpSync(installed, path.join(into, "node_modules", name), { recursive: true, dereference: true });
-    dependenciesOf(installed).forEach(copy);
+    dependenciesOf(installed, RUNTIME_DEPENDENCY_FIELDS).forEach(copy);
   };
-  dependenciesOf(repoRoot).forEach(copy);
+  dependenciesOf(repoRoot, ROOT_RUNTIME_DEPENDENCY_FIELDS).forEach(copy);
 }
 
 function compile(staged: string, outDir: string): void {
