@@ -44,8 +44,9 @@ Please be respectful and constructive in all interactions. We aim to maintain a 
 | `npm run bench`            | Benchmarks the string anchor strategy on Node                               |
 | `npm run bench:runtimes`   | The same, on each of Node, Deno and Bun that is installed                   |
 | `npm run bench:algorithms` | Compares algorithms, most of them unexported references                     |
+| `npm run bench:compare`    | Compares a branch with `main`, for the benchmarks the branch touches        |
 
-See [Benchmarks](../test/benchmarks/README.md) for the rest.
+`bench:compare` simulates Node in Docker: see [setting up simulation](../test/benchmarks/compare/README.md#setting-up-simulation). See [Benchmarks](../test/benchmarks/README.md) for the rest.
 
 ## Before You Start
 

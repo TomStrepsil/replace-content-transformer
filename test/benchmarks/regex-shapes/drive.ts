@@ -44,6 +44,8 @@ export interface DriveResult {
   settledMatches: EmittedMatch[];
   /** Longest the buffer ever grew, in characters. */
   peakBuffer: number;
+  /** Every piece of output reported, text and matches alike. */
+  outputChunks: number;
 }
 
 /**
@@ -62,13 +64,16 @@ export function drive(
   const settledMatches: EmittedMatch[] = [];
   let output = "";
   let peakBuffer = 0;
+  let outputChunks = 0;
 
   let into = matches;
   const sink: MatchSink<StreamRegexMatch> = {
     reportText: (content) => {
+      outputChunks++;
       output += content;
     },
     reportMatch: (match, [start, end]) => {
+      outputChunks++;
       const text = strategy.matchToString(match);
       into.push({
         text,
@@ -89,7 +94,7 @@ export function drive(
   into = settledMatches;
   strategy.settle(state, sink);
 
-  return { output, matches, settledMatches, peakBuffer };
+  return { output, matches, settledMatches, peakBuffer, outputChunks };
 }
 
 /**

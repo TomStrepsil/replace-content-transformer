@@ -12,6 +12,7 @@
     "regex-shapes/**/*.ts",
     "partial-match-length/**/*.ts",
     "join-text/**/*.ts",
+    "compare/**/*.ts",
     "harnesses/**/*.ts",
     "references/**/*.ts",
     "../search-strategy-results.ts",

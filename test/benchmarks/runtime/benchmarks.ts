@@ -5,13 +5,7 @@ import {
   executeBenchmarkAsync,
   type BenchmarkDefinition
 } from "./benchmark-definitions.ts";
-import {
-  runWebAdapterPipeline,
-  validateWebAdapterPipeline,
-  webAdapterChunkSizes,
-  webAdapterInput,
-  webAdapterPipelines
-} from "./web-adapter-definitions.ts";
+import { apiSubjects } from "../compare/subjects/api.ts";
 
 /**
  * Mitata Benchmark Suite - Cross-Runtime Performance Measurement
@@ -114,20 +108,22 @@ group("🔄 Async Replacement Performance", () => {
     });
 });
 
-for (const chunkSize of webAdapterChunkSizes) {
-  for (const pipeline of webAdapterPipelines) {
-    await validateWebAdapterPipeline(
-      pipeline,
-      webAdapterInput(pipeline.source, chunkSize)
-    );
-  }
+const api = apiSubjects();
+if (api.failures.length > 0) {
+  throw new Error(`The web adapter benchmarks can't load: ${api.failures.map(({ module, message }) => `${module}: ${message}`).join("; ")}`);
 }
-for (const chunkSize of webAdapterChunkSizes) {
-  group(`🌐 Web Adapters, ${chunkSize} B chunks`, () => {
-    for (const pipeline of webAdapterPipelines) {
-      const input = webAdapterInput(pipeline.source, chunkSize);
-      bench(pipeline.name, async () => {
-        do_not_optimize(await runWebAdapterPipeline(pipeline, input));
+const adapterSubjects = api.subjects.filter(
+  ({ labels: [strategy, adapter, engine] }) => strategy === "string-anchor" && adapter.startsWith("web-") && engine === "serial"
+);
+for (const subject of adapterSubjects) {
+  for (const scenario of subject.scenarios) await scenario.check();
+}
+for (const scenarioName of adapterSubjects[0].scenarios.map(({ name }) => name)) {
+  group(`🌐 Web Adapters, ${scenarioName}`, () => {
+    for (const { labels, scenarios } of adapterSubjects) {
+      const scenario = scenarios.find(({ name }) => name === scenarioName)!;
+      bench(labels[1], async () => {
+        do_not_optimize(await scenario.run());
       });
     }
   });
