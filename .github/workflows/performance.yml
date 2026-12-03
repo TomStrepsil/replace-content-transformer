@@ -159,7 +159,8 @@ jobs:
       - name: Apply the base's gate
         if: needs.measure.outputs.src == 'true'
         run: |
-          accepted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq '[.statuses[] | select(.context == "performance-accepted")][0].state // ""')
+          accepted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" \
+            | jq -r --arg context "performance-accepted (#$PR)" '[.statuses[] | select(.context == $context)][0].state // ""')
           corepack npm run bench:gate -- \
             performance/report.json \
             --config performance/gate.json \
@@ -168,6 +169,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
 
   simulation-image:
     name: Cache the simulation image for PRs

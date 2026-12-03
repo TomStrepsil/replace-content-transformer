@@ -23,10 +23,11 @@ jobs:
 
     steps:
       - name: Record the acceptance against the head commit
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f context=performance-accepted -f state="$STATE" -f description="$DESCRIPTION" > /dev/null
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f context="performance-accepted (#$PR)" -f state="$STATE" -f description="$DESCRIPTION" > /dev/null
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
           STATE: ${{ github.event.action == 'labeled' && 'success' || 'pending' }}
           DESCRIPTION: ${{ github.event.action == 'labeled' && 'Performance regressions accepted at this commit' || 'Acceptance withdrawn' }}
 
