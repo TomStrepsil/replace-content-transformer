@@ -2,12 +2,13 @@ import { fileURLToPath } from "node:url";
 import { createSourceGraph, runtimesFor, selectSubjects, type SourceGraph } from "./select.ts";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
+const WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS = 60_000;
 
 describe("createSourceGraph(...).closureOf", () => {
   let graph: SourceGraph;
   beforeAll(() => {
     graph = createSourceGraph(repoRoot);
-  });
+  }, WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS);
 
   it("follows a named import through the barrels to the file declaring it, and on through what that file imports", () => {
     const closure = graph.closureOf([{ module: "src/index.ts", export: "RegexSearchStrategy" }]);
