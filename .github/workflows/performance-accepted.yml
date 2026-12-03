@@ -1,0 +1,48 @@
+name: Performance accepted
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [labeled, unlabeled, synchronize]
+permissions: {}
+
+jobs:
+  regate:
+    name: Re-run the performance gate
+    if: >-
+      (github.event.action == 'labeled' || github.event.action == 'unlabeled')
+      && github.event.label.name == 'performance-accepted'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+
+    steps:
+      - name: Re-run the head's Performance run, which reads the labels when it gates
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow performance.yml --event pull_request --commit "$HEAD_SHA" --limit 1 --json databaseId,status --jq '.[0]')
+          if [ -z "$run" ]; then
+            echo "No Performance run for $HEAD_SHA yet: it will read the label when it gates." >> "$GITHUB_STEP_SUMMARY"
+          elif [ "$(jq -r .status <<< "$run")" != completed ]; then
+            echo "The Performance run for $HEAD_SHA is still going: it will read the label when it gates." >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh run rerun "$(jq -r .databaseId <<< "$run")" --repo "$GITHUB_REPOSITORY"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  withdraw:
+    name: Withdraw the acceptance from new commits
+    if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'performance-accepted')
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Remove the performance-accepted label
+        run: |
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/performance-accepted" > /dev/null
+          echo "New commits removed \`performance-accepted\`: add it again if they keep the regression on purpose." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}

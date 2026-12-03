@@ -69,7 +69,7 @@ function absence(subject: string, side: Side, other: Subject | undefined): Unpai
   const failure = other && loadFailureOf(other, subjects.failures);
   return {
     subject,
-    reason: side === "b" ? "removed" : "new",
+    reason: failure ? "invalid" : side === "b" ? "removed" : "new",
     ...(failure && { detail: `${failure.module} doesn't load against ${SIDE_NAMES[side]}: ${failure.message}` })
   };
 }
