@@ -14,17 +14,18 @@ on:
         default: 30m
 permissions:
   contents: read
-  pull-requests: read
 
 jobs:
-  performance:
-    name: Performance
+  measure:
+    name: Performance measurement
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 150
     concurrency:
-      group: performance-${{ github.ref }}
+      group: ${{ github.run_attempt == '1' && format('performance-{0}', github.ref) || format('performance-rerun-{0}', github.run_id) }}
       cancel-in-progress: true
+    outputs:
+      src: ${{ steps.changes.outputs.src }}
 
     steps:
       - name: Checkout code
@@ -37,7 +38,6 @@ jobs:
         run: |
           if git diff --quiet HEAD^1 HEAD -- src; then
             echo "src=false" >> "$GITHUB_OUTPUT"
-            echo "No change to \`src/\`, so nothing to measure." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "src=true" >> "$GITHUB_OUTPUT"
           fi
@@ -60,12 +60,14 @@ jobs:
 
       - name: Setup Bun
         if: steps.changes.outputs.src == 'true'
+        continue-on-error: true
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: ${{ steps.pins.outputs.bun }}
 
       - name: Setup Deno
         if: steps.changes.outputs.src == 'true'
+        continue-on-error: true
         uses: denoland/setup-deno@v2
         with:
           deno-version: ${{ steps.pins.outputs.deno }}
@@ -102,23 +104,6 @@ jobs:
           path: simulation-image.tar
           key: ${{ steps.image.outputs.cache-primary-key }}
 
-      - name: Apply the base's gate
-        if: steps.changes.outputs.src == 'true'
-        run: |
-          accepted=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq 'any(.[]; .name == "performance-accepted")')
-          corepack npm run bench:gate -- \
-            performance/report.json \
-            --config performance/gate.json \
-            --summary "$GITHUB_STEP_SUMMARY" \
-            $([ "$accepted" = true ] && echo --accepted)
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-
-      - name: Say why there's no report
-        if: failure() && hashFiles('performance/report.json') == ''
-        run: echo "❌ \`bench:compare\` didn't finish, so the gate couldn't run. See the job log." >> "$GITHUB_STEP_SUMMARY"
-
       - name: Upload the report
         if: always()
         uses: actions/upload-artifact@v7
@@ -126,6 +111,63 @@ jobs:
           name: performance-report
           path: performance
           if-no-files-found: ignore
+          overwrite: true
+
+  performance:
+    name: Performance
+    needs: measure
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+
+    steps:
+      - name: Check the measurement finished
+        id: measured
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "❌ \`bench:compare\` didn't finish, so the gate couldn't run. See the measurement job's log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$SRC" != true ]; then
+            echo "No change to \`src/\`, so nothing to measure." >> "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          RESULT: ${{ needs.measure.result }}
+          SRC: ${{ needs.measure.outputs.src }}
+
+      - name: Checkout code
+        if: needs.measure.outputs.src == 'true'
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        if: needs.measure.outputs.src == 'true'
+        uses: ./.github/actions/setup-node
+
+      - name: Download the report
+        if: needs.measure.outputs.src == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: performance-report
+          path: performance
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Apply the base's gate
+        if: needs.measure.outputs.src == 'true'
+        run: |
+          accepted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq '[.statuses[] | select(.context == "performance-accepted")][0].state // ""')
+          corepack npm run bench:gate -- \
+            performance/report.json \
+            --config performance/gate.json \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            $([ "$accepted" = success ] && echo --accepted)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
 
   simulation-image:
     name: Cache the simulation image for PRs

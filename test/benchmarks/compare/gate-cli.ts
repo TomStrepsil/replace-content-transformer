@@ -3,9 +3,10 @@
  *   applies the performance gate to a `bench:compare` JSON report, appends the
  *   summary to `<file>` (such as `$GITHUB_STEP_SUMMARY`) or prints it, and
  *   exits non-zero when the gate fails.
- * `npm run bench:gate -- <report.json> --same-code <record.json> [--summary <file>]`
- *   counts the false verdicts, inconclusive and unpaired pairs and failed
- *   processes of a comparison of the base against itself, and records them.
+ * `npm run bench:gate -- <report.json> --same-code <record.json> [--config <gate.json>] [--summary <file>]`
+ *   counts the false verdicts, inconclusive pairs (and those possibly past
+ *   the thresholds), unpaired pairs and failed processes of a comparison of
+ *   the base against itself, and records them.
  * `npm run bench:gate -- --tally <directory>...`
  *   totals the recorded same-code runs, to decide whether Bun and Deno can block.
  */
@@ -42,6 +43,7 @@ const sum = (x: SameCodeTally, y: SameCodeTally): SameCodeTally => ({
   judged: x.judged + y.judged,
   falseVerdicts: x.falseVerdicts + y.falseVerdicts,
   inconclusive: x.inconclusive + y.inconclusive,
+  inconclusivePastThreshold: x.inconclusivePastThreshold + y.inconclusivePastThreshold,
   unpaired: x.unpaired + y.unpaired,
   failedProcesses: x.failedProcesses + y.failedProcesses
 });
@@ -66,14 +68,14 @@ if (values.tally) {
   for (const [runtime, total] of totals) console.log(describeSameCodeTally(runtime, total));
 } else {
   const comparison: Comparison = JSON.parse(readFileSync(fromInvocation(positionals[0]), "utf8"));
+  const config: GateConfig = JSON.parse(readFileSync(values.config ? fromInvocation(values.config) : SOURCE_GATE_CONFIG, "utf8"));
   if (values["same-code"]) {
-    const tally = sameCodeTally(comparison);
+    const tally = sameCodeTally(comparison, config);
     const record: SameCodeRecord = { date: new Date().toISOString(), sha: comparison.base.sha, tally };
     writeFileSync(fromInvocation(values["same-code"].endsWith(SAME_CODE_RECORD) ? values["same-code"] : `${values["same-code"]}${SAME_CODE_RECORD}`), JSON.stringify(record, null, 2));
     const lines = Object.entries(tally).map(([runtime, counts]) => `- ${describeSameCodeTally(runtime, counts)}`);
     report(`### Performance gate: the base against itself\n\n${lines.length > 0 ? lines.join("\n") : "No pair was measured by wall clock."}\n`);
   } else {
-    const config: GateConfig = JSON.parse(readFileSync(values.config ? fromInvocation(values.config) : SOURCE_GATE_CONFIG, "utf8"));
     const { failed, summary } = gate(comparison, config, { accepted: values.accepted });
     report(summary);
     process.exitCode = failed ? 1 : 0;

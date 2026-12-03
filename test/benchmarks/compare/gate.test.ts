@@ -97,6 +97,18 @@ describe("gate", () => {
     expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(false);
   });
 
+  it("fails closed on a simulated improvement whose optimised run failed", () => {
+    const improvement = simulated(0.97, { optimised: { failure: "on the head: exited with status 137" } });
+
+    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("fails closed on a simulated regression whose optimised run failed, even when the PR accepts its regressions", () => {
+    const regression = simulated(1.01, { optimised: { failure: "on the head: exited with status 137" } });
+
+    expect(gate(comparison([regression]), config, { accepted: true }).failed).toBe(true);
+  });
+
   it("fails on a simulated regression whose optimised run failed", () => {
     const regression = simulated(1.01, { optimised: { failure: "on the head: exited with status 1" } });
 
@@ -173,9 +185,15 @@ describe("sameCodeTally", () => {
       failedProcesses: [{ runtime: "deno", process: 2, detail: "exited with status 1" }]
     });
 
-    expect(sameCodeTally(sameCode)).toEqual({
-      bun: { judged: 2, falseVerdicts: 1, inconclusive: 1, unpaired: 1, failedProcesses: 0 },
-      deno: { judged: 1, falseVerdicts: 1, inconclusive: 0, unpaired: 0, failedProcesses: 1 }
+    expect(sameCodeTally(sameCode, config)).toEqual({
+      bun: { judged: 2, falseVerdicts: 1, inconclusive: 1, inconclusivePastThreshold: 0, unpaired: 1, failedProcesses: 0 },
+      deno: { judged: 1, falseVerdicts: 1, inconclusive: 0, inconclusivePastThreshold: 0, unpaired: 0, failedProcesses: 1 }
     });
+  });
+
+  it("counts the inconclusive pairs that may be slower than their threshold, which would fail the gate once wall clock blocks", () => {
+    const pastThreshold = { ...wallClock(1.02, "inconclusive"), processRatios: [0.99, 1.08] };
+
+    expect(sameCodeTally(comparison([pastThreshold, wallClock(1.02, "inconclusive")]), config).bun).toMatchObject({ inconclusive: 2, inconclusivePastThreshold: 1 });
   });
 });

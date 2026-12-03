@@ -67,11 +67,13 @@ Before measuring, it says how many pairs (subject × scenario × runtime) it sel
 The [`performance`](../../../.github/workflows/performance.yml) workflow runs `bench:compare` on every PR that changes `src/`, and [`gate.ts`](./gate.ts) judges its JSON report. It is a required check.
 
 - **Node blocks.** A simulated B/A more than `simulationThreshold` above 1 fails, unless optimisation on reverses it. A simulated improvement that optimisation on reverses fails too.
-- **Bun and Deno only report** until `wallClock.blocking` is set. Running the workflow by hand compares the base against itself and records any false verdicts. Set `wallClock.blocking` once 10 such runs, on different days, show no false verdict, unpaired pair or failed process: download their `same-code-*` artifacts and run `npm run bench:gate -- --tally <directory>`.
-- **Nothing passes unjudged.** A pair on a blocking runtime that couldn't be measured or judged fails, as does a blocking runtime that isn't installed.
-- **Accepting a regression.** The `performance-accepted` label passes the regressions it lists; the PR summary should say why. Adding or removing it re-runs the gate ([`performance-accepted.yml`](../../../.github/workflows/performance-accepted.yml)), and new commits remove it.
+- **Bun and Deno only report** until `wallClock.blocking` is set. Running the workflow by hand compares the base against itself and records any false verdicts. Set `wallClock.blocking` once 10 such runs, on different days, show no false verdict, inconclusive pair possibly past the threshold, unpaired pair or failed process: download their `same-code-*` artifacts and run `npm run bench:gate -- --tally <directory>`.
+- **Nothing passes unjudged.** A pair on a blocking runtime that couldn't be measured or judged fails, even when accepted, as does a blocking runtime that isn't installed. A failed Bun or Deno setup only leaves that runtime uninstalled.
+- **Accepting a regression.** The `performance-accepted` label passes the regressions it lists; the PR summary should say why. [`performance-accepted.yml`](../../../.github/workflows/performance-accepted.yml) records it as a `performance-accepted` status on the head commit, which the gate reads, and re-runs the gate once the measurement finishes. Acceptance holds only for that commit: new commits remove the label.
 
 [`gate.json`](./gate.json) holds the thresholds and is read from the base, so a change to them applies from the next PR. [`runtimes.json`](./runtimes.json) pins Bun and Deno. Hosted runners have 4 CPUs, so simulation takes about twice the times above. The simulation image is built on `main` and cached for PRs.
+
+A PR retargeted to `main` gets no check until it is pushed to, or closed and reopened.
 
 `npm run bench:gate -- test/benchmarks/build/compare-report/report.json` applies the gate to a local report.
 

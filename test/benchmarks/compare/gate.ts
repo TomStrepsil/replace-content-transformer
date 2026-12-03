@@ -44,6 +44,8 @@ function mayHideWallClockRegression(pair: WallClockPairResult, config: GateConfi
   return pair.verdict === "inconclusive" && slowestPlausible(pair) - 1 > wallClockThreshold(pair, config);
 }
 
+const optimisedFailure = (pair: PairResult) => (pair.method === "simulation" && pair.optimised && "failure" in pair.optimised ? pair.optimised.failure : undefined);
+
 function lineFor(pair: PairResult): string {
   const where = `${pair.subject}, ${pair.scenario}, ${pair.runtime}`;
   if (pair.method === "wall clock") return `- ${where}: ${times(pair.ratio.estimate)} (${times(pair.ratio.low)}–${times(pair.ratio.high)}), by wall clock`;
@@ -84,6 +86,10 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
           .filter((pair): pair is WallClockPairResult => pair.method === "wall clock" && pair.runtime !== "node" && mayHideWallClockRegression(pair, config))
           .map((pair) => `${pair.subject}, ${pair.scenario}, ${pair.runtime}: inconclusive, and possibly as slow as ${times(slowestPlausible(pair))}`)
       : []),
+    ...comparison.pairs.flatMap((pair) => {
+      const failure = optimisedFailure(pair);
+      return failure ? [`${pair.subject}, ${pair.scenario}, ${pair.runtime}: simulating with optimisation on failed ${failure}`] : [];
+    }),
     ...comparison.failedProcesses.filter(({ runtime }) => blocks(runtime)).map(({ runtime, process, detail }) => `${runtime} process ${process} failed: ${detail}`),
     ...comparison.unpaired
       .filter(({ reason, runtime }) => UNJUDGED_REASONS.has(reason) && blocks(runtime))
@@ -123,19 +129,23 @@ export interface SameCodeTally {
   /** Judged pairs classified improved or regressed, which is false when both sides are the same code. */
   falseVerdicts: number;
   inconclusive: number;
+  /** Inconclusive pairs that may be slower than their threshold, which the gate counts as unjudged once wall clock blocks. */
+  inconclusivePastThreshold: number;
   unpaired: number;
   failedProcesses: number;
 }
 
 /** What a comparison of the same code on both sides shows of wall clock's reliability, by runtime. */
-export function sameCodeTally(comparison: Comparison): Partial<Record<RuntimeName, SameCodeTally>> {
+export function sameCodeTally(comparison: Comparison, config: GateConfig): Partial<Record<RuntimeName, SameCodeTally>> {
   const tally: Partial<Record<RuntimeName, SameCodeTally>> = {};
-  const entryFor = (runtime: RuntimeName) => (tally[runtime] ??= { judged: 0, falseVerdicts: 0, inconclusive: 0, unpaired: 0, failedProcesses: 0 });
+  const entryFor = (runtime: RuntimeName) =>
+    (tally[runtime] ??= { judged: 0, falseVerdicts: 0, inconclusive: 0, inconclusivePastThreshold: 0, unpaired: 0, failedProcesses: 0 });
   for (const pair of comparison.pairs) {
     if (pair.method !== "wall clock") continue;
     const entry = entryFor(pair.runtime);
     if (pair.verdict === "inconclusive") entry.inconclusive++;
     else entry.judged++;
+    if (mayHideWallClockRegression(pair, config)) entry.inconclusivePastThreshold++;
     if (pair.verdict === "regressed" || pair.verdict === "improved") entry.falseVerdicts++;
   }
   for (const { runtime } of comparison.unpaired) entryFor(runtime).unpaired++;
@@ -143,6 +153,9 @@ export function sameCodeTally(comparison: Comparison): Partial<Record<RuntimeNam
   return tally;
 }
 
-export function describeSameCodeTally(runtime: string, { judged, falseVerdicts, inconclusive, unpaired, failedProcesses }: SameCodeTally): string {
-  return `${runtime}: ${falseVerdicts} false verdict(s) in ${judged} judged pair(s); ${inconclusive} inconclusive, ${unpaired} unpaired, ${failedProcesses} failed process(es)`;
+export function describeSameCodeTally(
+  runtime: string,
+  { judged, falseVerdicts, inconclusive, inconclusivePastThreshold, unpaired, failedProcesses }: SameCodeTally
+): string {
+  return `${runtime}: ${falseVerdicts} false verdict(s) in ${judged} judged pair(s); ${inconclusive} inconclusive (${inconclusivePastThreshold} possibly past the threshold), ${unpaired} unpaired, ${failedProcesses} failed process(es)`;
 }
