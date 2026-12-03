@@ -37,9 +37,13 @@
     "bench:join-text:bun": "bun run build/test/benchmarks/join-text/run.bench.js",
     "bench:lookahead-engine": "./lookahead-engine/run.sh",
     "bench:lookahead-engine:timeline": "./lookahead-engine/run.sh --timeline",
-    "bench:lookahead-engine:scenario": "./lookahead-engine/run.sh --scenario"
+    "bench:lookahead-engine:scenario": "./lookahead-engine/run.sh --scenario",
+    "build:compare": "tsc -p tsconfig.build.json --noCheck",
+    "prebench:compare": "npm run build:compare --silent",
+    "bench:compare": "node build/test/benchmarks/compare/cli.js"
   },
   "devDependencies": {
+    "@codspeed/core": "6.1.1",
     "mitata": "^1.0.10",
     "tsx": "^4.21.0"
   }

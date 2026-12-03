@@ -5,6 +5,7 @@ This workspace contains performance benchmarking tools.
 - [`references/`](./references/README.md): implementations measured against the shipped code, with the [comparisons](./references/README.md#️-comparisons) they serve
 - [`harnesses/`](./harnesses/README.md): one wrapper per shipped or reference implementation, so every one runs through the same scenarios
 - `algorithm/`, `regex-shapes/`, `runtime/`, `lookahead-engine/`: the suites below
+- [`compare/`](./compare/README.md): `npm run bench:compare`, a branch against `main` for the subjects it touches: Node simulated in Docker, Bun and Deno interleaved by wall clock
 
 ### Algorithm Benchmarks
 
@@ -162,7 +163,7 @@ Stream processing performance with the same code across different JavaScript eng
 - Transformer overhead
 - Async vs sync performance
 - Output chunks on match-dense input: each costs every downstream stage, so outside `--json` mode the count for each match-dense scenario is printed before the timings
-- Web adapters at 16 KiB, 1 KiB and 64 B chunks: `ReplaceContentTransformer` on a byte source and `ReplaceContentTextTransformer` on a string source, each next to the other adapter wrapped in the `TextDecoderStream` and `TextEncoderStream` that it would need for that source
+- Web adapters, through the [public-API drivers](./compare/subjects/api.ts) with `StringAnchorSearchStrategy`, `SerialTransformEngine` and a replacement function, over a 500-paragraph document at 64 B, 1 KiB and 16 KiB chunks, and over a one-line short stream: `ReplaceContentTransformer` and `ReplaceContentStream` on a byte source, `ReplaceContentTextTransformer` and `ReplaceContentTextStream` on a string source, and each transformer wrapped in the `TextDecoderStream` and `TextEncoderStream` it would need for the other source
 
 ### Lookahead Engine Benchmarks
 
@@ -179,7 +180,7 @@ Compares concurrency strategies for `LookaheadTransformEngine` against the `Seri
 
 ### Adding New Runtime Benchmarks
 
-1. Add scenario to `runtime/benchmark-definitions.ts`, or a web adapter pipeline to `runtime/web-adapter-definitions.ts`
+1. Add scenario to `runtime/benchmark-definitions.ts`, or an adapter to the public-API drivers in [`compare/subjects/api.ts`](./compare/subjects/api.ts), which the runtime suite's web adapter groups run
 2. Update `runtime/benchmarks.ts` if needed
 3. Run on each runtime to verify compatibility
 
