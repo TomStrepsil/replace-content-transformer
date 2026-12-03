@@ -1,4 +1,4 @@
-import { pairKey, type MeasuredPair, type SimulatedPair, type SimulationResult, type Unpaired, type WorkerResult } from "./protocol.ts";
+import { pairKey, type FailedProcess, type MeasuredPair, type SimulatedPair, type SimulationResult, type Unpaired, type WorkerResult } from "./protocol.ts";
 import type { Machine, RuntimeName } from "./runtime.ts";
 import { CYCLE, type Round } from "./scheduler.ts";
 import {
@@ -13,6 +13,7 @@ import {
   type Verdict,
   wholeCycles
 } from "./statistics.ts";
+import { logRatio } from "./simulation/callgrind.ts";
 import type { WorkCounts } from "./subjects/types.ts";
 
 export const SCHEMA_VERSION = 1;
@@ -71,13 +72,6 @@ export interface WallClockPairResult extends MeasuredResult {
 
 export type PairResult = WallClockPairResult | SimulatedPairResult;
 
-/** A worker process that didn't finish, so its rounds are missing from the comparison. */
-export interface FailedProcess {
-  runtime: RuntimeName;
-  process: number;
-  detail: string;
-}
-
 export interface Comparison {
   schemaVersion: typeof SCHEMA_VERSION;
   base: { ref: string; sha: string };
@@ -85,7 +79,11 @@ export interface Comparison {
   floor: number;
   budgetSeconds: number;
   processes: number;
+  /** The first wall clock process's seed for shuffling the sides and the pairs. Each later process adds one, so `--seed` with it replays the order. */
+  firstSeed: number;
   failedProcesses: FailedProcess[];
+  /** Runtimes the change needs that aren't installed, so weren't measured. */
+  notInstalled: RuntimeName[];
   /** Why nothing was measured, when nothing was. */
   nothingMeasured?: string;
   /** Set when Node was measured by simulation: the floors, as log ratios, and the valgrind-codspeed version. */
@@ -101,9 +99,13 @@ export interface ComparisonContext {
   floor: number;
   budgetSeconds: number;
   processes: number;
+  firstSeed: number;
   failedProcesses: FailedProcess[];
+  notInstalled: RuntimeName[];
   nothingMeasured?: string;
 }
+
+const exactly = (value: number): Estimate => ({ estimate: value, low: value, high: value });
 
 const asRatio = ({ estimate, low, high }: Estimate): Estimate => ({
   estimate: Math.exp(estimate),
@@ -153,7 +155,7 @@ export function analyse(results: WorkerResult[], context: ComparisonContext, sim
         unpaired.push({ subject, scenario, reason: "unmeasured", detail: "the budget ran out before a whole cycle of its rounds", runtime });
         continue;
       }
-      const { verdict, ba, aa, processes: processEstimates, disagreement } = judge(
+      const { verdict, ba, aa, processes: processEstimates, disagreement, tooFewProcesses } = judge(
         measured.map(({ rounds }) => rounds),
         context.floor,
         CYCLE.length,
@@ -173,7 +175,7 @@ export function analyse(results: WorkerResult[], context: ComparisonContext, sim
         verdict,
         processRatios: processEstimates.map(Math.exp),
         processesDisagree: disagreement,
-        tooFewProcesses: processEstimates.length < processesNeeded,
+        tooFewProcesses,
         interaction: interactionBeyondNoise(aa, context.floor),
         nanoseconds: { a: nanosecondsOf(rounds, "a"), b: nanosecondsOf(rounds, "b") },
         counts,
@@ -182,7 +184,7 @@ export function analyse(results: WorkerResult[], context: ComparisonContext, sim
     }
     const seen = new Set<string>();
     for (const item of processes.flatMap(({ unpaired }) => unpaired)) {
-      const key = `${item.subject}\u0000${item.scenario ?? ""}\u0000${item.reason}`;
+      const key = `${pairKey(item.subject, item.scenario ?? "")}\u0000${item.reason}`;
       if (seen.has(key)) continue;
       seen.add(key);
       unpaired.push({ ...item, runtime });
@@ -211,28 +213,27 @@ function optimisedOutcome(logRatio: number, optimisedLogRatio: number, optimised
   return Math.sign(optimisedLogRatio) === Math.sign(logRatio) ? "holds" : "reverses";
 }
 
+function optimisedResult(optimised: NonNullable<SimulatedPair["optimised"]>, unoptimised: number, optimisedFloor: number): NonNullable<SimulatedPairResult["optimised"]> {
+  if ("failure" in optimised) return { failure: optimised.failure };
+  const optimisedLogRatio = logRatio(optimised);
+  return { ratio: Math.exp(optimisedLogRatio), outcome: optimisedOutcome(unoptimised, optimisedLogRatio, optimisedFloor) };
+}
+
 function simulated(pair: SimulatedPair, { floor, optimisedFloor }: SimulationResult): SimulatedPairResult {
   const { subject, scenario, shortStream, cost, optimised, counts, heap } = pair;
-  const logRatio = Math.log(cost.b.cycles / cost.a.cycles);
-  const ratio = Math.exp(logRatio);
-  const optimisedLogRatio = optimised && !("failure" in optimised) ? Math.log(optimised.b.cycles / optimised.a.cycles) : undefined;
+  const unoptimised = logRatio(cost);
   return {
     method: "simulation",
     runtime: SIMULATED_RUNTIME,
     subject,
     scenario,
     shortStream,
-    ratio: { estimate: ratio, low: ratio, high: ratio },
+    ratio: exactly(Math.exp(unoptimised)),
     band: { low: Math.exp(-floor), high: Math.exp(floor) },
-    verdict: simulatedVerdict(logRatio, floor),
+    verdict: simulatedVerdict(unoptimised, floor),
     cycles: { a: cost.a.cycles, b: cost.b.cycles },
     instructions: { a: cost.a.instructions, b: cost.b.instructions },
-    ...(optimised && {
-      optimised:
-        "failure" in optimised
-          ? { failure: optimised.failure }
-          : { ratio: Math.exp(optimisedLogRatio!), outcome: optimisedOutcome(logRatio, optimisedLogRatio!, optimisedFloor) }
-    }),
+    ...(optimised && { optimised: optimisedResult(optimised, unoptimised, optimisedFloor) }),
     counts,
     ...(heap && { heap })
   };
@@ -332,7 +333,7 @@ export function markdown(comparison: Comparison): string {
       : []),
     ...(wallClock.length > 0
       ? [
-          `**Wall clock** on ${wallClock.map(({ name }) => name).join(", ")}: noise floor ±${percent(Math.expm1(floor))}, ${comparison.processes} process(es) per runtime, ${comparison.budgetSeconds} s budget.`,
+          `**Wall clock** on ${wallClock.map(({ name }) => name).join(", ")}: noise floor ±${percent(Math.expm1(floor))}, ${comparison.processes} process(es) per runtime, ${comparison.budgetSeconds} s budget, first seed ${comparison.firstSeed}.`,
           ""
         ]
       : []),
@@ -343,13 +344,20 @@ export function markdown(comparison: Comparison): string {
             .map(({ name, method, version, machine }) =>
               method === "simulation"
                 ? `${name} ${version}, simulated on ${machine.arch}`
-                : `${name} ${version} on ${machine.cpu} (${machine.cores} cores, ${machine.arch})`
+                : `${name} ${version} on ${literal(machine.cpu)} (${machine.cores} cores, ${machine.arch})`
             )
             .join("; "),
           ""
         ]
       : [])
   ];
+
+  if (comparison.notInstalled.length > 0) {
+    lines.push(
+      `**Not measured on ${comparison.notInstalled.join(", ")}**: not installed here, though this change is measured on every runtime. Install and run again, or say why it doesn't matter for this change.`,
+      ""
+    );
+  }
 
   if (comparison.failedProcesses.length > 0) {
     lines.push(
@@ -512,8 +520,7 @@ const formatCycles = (cycles: number) => `${(cycles / 1e6).toFixed(1)} M`;
 
 function costOf(pair: PairResult): { a: Estimate; b: Estimate } {
   if (pair.method === "wall clock") return pair.nanoseconds;
-  const exact = (value: number) => ({ estimate: value, low: value, high: value });
-  return { a: exact(pair.cycles.a), b: exact(pair.cycles.b) };
+  return { a: exactly(pair.cycles.a), b: exactly(pair.cycles.b) };
 }
 
 const formatCost = (pair: PairResult, value: number) => (pair.method === "simulation" ? formatCycles(value) : formatNs(value));

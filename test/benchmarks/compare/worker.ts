@@ -1,8 +1,8 @@
 /**
  * One measuring process, run by `cli.ts` with a plan file: loads the base, a
  * second copy of the base and the head as separate module copies, checks
- * every scenario's output on each, and interleaves them. With `measure`
- * off, it only checks and counts, for simulation to measure.
+ * every scenario's output on each, and interleaves them. Without a wall-clock
+ * plan, it only checks and counts, for simulation to measure.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { measure } from "mitata";
@@ -59,7 +59,7 @@ const loaded = Object.fromEntries(await Promise.all(SIDES.map(async (side) => [s
   LoadedSubjects | Error
 >;
 const heap = plan.sampleAllocation ? await heapProbe() : undefined;
-const hasTimeLeft = () => Date.now() < plan.deadline;
+const hasTimeLeft = () => plan.deadline === undefined || Date.now() < plan.deadline;
 const unpaired: Unpaired[] = [];
 const candidates: { pair: Pair; measured: Omit<MeasuredPair, "rounds"> }[] = [];
 
@@ -107,7 +107,7 @@ for (const subject of plan.subjectIds) {
     }
     candidates.push({
       pair: {
-        prior: plan.priorRounds[pairKey(subject, scenario.name)] ?? [],
+        prior: plan.wallClock?.priorRounds[pairKey(subject, scenario.name)] ?? [],
         a: sliceOf(scenarios.a),
         aPrime: sliceOf(scenarios.aPrime),
         b: sliceOf(scenarios.b)
@@ -126,18 +126,19 @@ for (const subject of plan.subjectIds) {
   }
 }
 
-const rounds = plan.measure
+const wallClock = plan.wallClock;
+const rounds = wallClock
   ? await interleave(
       candidates.map(({ pair }) => pair),
       {
-        budgetNs: Math.max(0, plan.deadline - Date.now()) * NS_PER_MS,
-        sliceNs: plan.sliceNs,
-        minRounds: plan.minRounds,
-        maxRounds: plan.maxRounds,
-        floor: plan.floor,
-        earlyStop: plan.earlyStop,
+        budgetNs: plan.deadline === undefined ? Infinity : Math.max(0, plan.deadline - Date.now()) * NS_PER_MS,
+        sliceNs: wallClock.sliceNs,
+        minRounds: wallClock.minRounds,
+        maxRounds: wallClock.maxRounds,
+        floor: wallClock.floor,
+        earlyStop: wallClock.earlyStop,
         now: () => performance.now() * 1e6,
-        random: seededRandom(plan.seed)
+        random: seededRandom(wallClock.seed)
       }
     )
   : candidates.map((): Round[] => []);
@@ -146,7 +147,6 @@ const result: WorkerResult = {
   runtime: currentRuntime(),
   version: runtimeVersion(),
   machine: machine(),
-  seed: plan.seed,
   pairs: candidates.map(({ measured }, index) => ({ ...measured, rounds: rounds[index] })),
   unpaired
 };

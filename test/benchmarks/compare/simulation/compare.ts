@@ -2,7 +2,7 @@ import path from "node:path";
 import type { SimulatedPair, SimulationResult, WorkerPlan } from "../protocol.ts";
 import type { Sides } from "../sides.ts";
 import { simulatedVerdict } from "../statistics.ts";
-import type { SimulatedCost } from "./callgrind.ts";
+import { logRatio } from "./callgrind.ts";
 import { startSimulator, type SimulationTask } from "./simulator.ts";
 
 export interface SimulationOptions {
@@ -17,8 +17,6 @@ export interface SimulationOptions {
   optimisedFloor: number;
 }
 
-const logRatio = ({ a, b }: { a: SimulatedCost; b: SimulatedCost }) => Math.log(b.cycles / a.cycles);
-
 /**
  * Checks and counts each scenario natively in the image, then simulates each
  * side of each pair in its own process with optimisation off, and the pairs
@@ -31,16 +29,7 @@ export async function simulateComparison(options: SimulationOptions): Promise<Si
     const plan: WorkerPlan = {
       sides,
       subjectIds: options.subjectIds,
-      measure: false,
-      priorRounds: {},
-      deadline: Number.MAX_SAFE_INTEGER,
       sampleAllocation: true,
-      sliceNs: 0,
-      minRounds: 0,
-      maxRounds: 0,
-      floor: 0,
-      earlyStop: false,
-      seed: 0,
       output: path.join(options.scratch, "check.result.json")
     };
     console.error("Checking each scenario on Node in the simulation image…");

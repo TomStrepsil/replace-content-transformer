@@ -4,11 +4,18 @@ export interface SimulatedCost {
   cycles: number;
 }
 
+/** B's cycles over A's, as a natural log. */
+export const logRatio = ({ a, b }: { a: SimulatedCost; b: SimulatedCost }) => Math.log(b.cycles / a.cycles);
+
 const TRIGGER = "desc: Trigger: Client Request: ";
 const EVENTS = "events: ";
 const TOTALS = "totals: ";
 
-/** The cost of the part of a callgrind output file that a client request named `label` dumped. */
+/**
+ * The cost of the part of a callgrind output file that a client request named
+ * `label` dumped. Callgrind writes a part per dump, each naming what triggered
+ * it, its events, and at its end their totals, leaving out trailing zeros.
+ */
 export function measuredCost(callgrind: string, label: string): SimulatedCost {
   let events: string[] = [];
   let inPart = false;
@@ -20,7 +27,7 @@ export function measuredCost(callgrind: string, label: string): SimulatedCost {
       const count = (event: string) => {
         const index = events.indexOf(event);
         if (index === -1) throw new Error(`callgrind output has no ${event} event`);
-        return totals[index];
+        return totals[index] ?? 0;
       };
       return { instructions: count("Ir"), cycles: count("Ct") };
     }

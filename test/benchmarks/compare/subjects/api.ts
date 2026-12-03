@@ -1,13 +1,13 @@
 /**
  * Public-API drivers: each exported strategy through each adapter, at each
- * chunk size, using only what the package exports. The performance gate and
- * the performance history reuse them, so their ids must stay stable.
+ * chunk size, using only what the package exports, so that the performance
+ * gate (#164) and history (#165) can reuse them. Keep their ids stable.
  */
 import { once } from "node:events";
 import type { Transform } from "node:stream";
 import type { Use } from "../select.ts";
 import { HeldCounter } from "./held-counter.ts";
-import type { LoadedSubjects, LoadFailure, Scenario, Subject } from "./types.ts";
+import { SHORT_STREAM_LENGTH, type LoadedSubjects, type LoadFailure, type Scenario, type Subject } from "./types.ts";
 
 const ROOT_MODULE = "src/index.ts";
 const WEB_MODULE = "src/adapters/web/index.ts";
@@ -265,7 +265,7 @@ function scenario(
   const expected = expectedOutputOf(text);
   return {
     name,
-    shortStream: text.length < 1024,
+    shortStream: text.length < SHORT_STREAM_LENGTH,
     async run() {
       let outputChunks = 0;
       await adapter.run(engine.create(strategy.create, timed), chunks, () => outputChunks++);

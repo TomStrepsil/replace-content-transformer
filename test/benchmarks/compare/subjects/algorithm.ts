@@ -6,10 +6,9 @@ import { readFileSync } from "node:fs";
 import type { BaseHarness } from "../../harnesses/types.ts";
 import { scenarios as algorithmScenarios, type BenchmarkScenario } from "../../algorithm/scenarios.ts";
 import { HeldCounter } from "./held-counter.ts";
-import type { LoadedSubjects, Scenario } from "./types.ts";
+import { SHORT_STREAM_LENGTH, type LoadedSubjects, type Scenario } from "./types.ts";
 
 const HARNESSES = "test/benchmarks/harnesses";
-const SHORT_STREAM_LENGTH = 1024;
 const MODULE_EXTENSION = import.meta.url.slice(import.meta.url.lastIndexOf("."));
 const RE_EXPORTED_MODULE = /from "\.\/([^"]+)\.(?:ts|js)"/g;
 

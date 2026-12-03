@@ -8,7 +8,7 @@ resolves #_ISSUE_ID_
 
 ## Performance
 
-<!-- When `src/` changes, paste the summary `npm run bench:compare` prints, or say why it doesn't apply. If it counts pairs unmeasured or measured in only one process, run it again with a larger `--budget`. -->
+<!-- When `src/` changes, paste the summary `npm run bench:compare` prints, or say why it doesn't apply. It needs Docker, and Bun and Deno for changes it measures on every runtime. If the summary counts pairs unmeasured or measured in only one process, follow its advice: a larger `--budget`, or narrower `--subjects`. -->
 
 ## Scout rule
 

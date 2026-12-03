@@ -7,9 +7,12 @@ export interface WorkCounts {
   peakHeld: number;
 }
 
+/** The length, in code units or bytes, below which a scenario's stream is short. */
+export const SHORT_STREAM_LENGTH = 1024;
+
 export interface Scenario {
   name: string;
-  /** A short stream, whose cost is mostly construction, and noisier to measure. */
+  /** A stream under `SHORT_STREAM_LENGTH`, whose cost is mostly construction, and noisier to measure. */
   shortStream: boolean;
   run(): unknown;
   /** Untimed: throws if the output is wrong, checking `run`'s own path too where counting the work takes another, and otherwise counts the work. */

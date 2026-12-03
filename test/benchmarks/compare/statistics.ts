@@ -88,6 +88,8 @@ export interface Judgement {
   processes: number[];
   /** Whether a counted process's own B/A lies away from where the pooled rounds put it, so the verdict is inconclusive. */
   disagreement: boolean;
+  /** Whether fewer processes measured a whole cycle than a verdict needs, so it is inconclusive. */
+  tooFewProcesses: boolean;
 }
 
 function agreesWith(pooled: Verdict, aa: Interval, floor: number): (estimate: number) => boolean {
@@ -128,8 +130,8 @@ export function judge(processes: Round[][], floor: number, cycleLength: number, 
   const pooledVerdict = verdict(ba, aa, floor);
   const estimates = counted.map((rounds) => meanInterval(logRatios(rounds, "b")).estimate);
   const disagreement = !estimates.every(agreesWith(pooledVerdict, aa, floor));
-  const decided = !disagreement && counted.length >= processesNeeded;
-  return { verdict: decided ? pooledVerdict : "inconclusive", ba, aa, processes: estimates, disagreement };
+  const tooFewProcesses = counted.length < processesNeeded;
+  return { verdict: disagreement || tooFewProcesses ? "inconclusive" : pooledVerdict, ba, aa, processes: estimates, disagreement, tooFewProcesses };
 }
 
 /** Whether A and A′, the same code, measured apart beyond the noise floor: the two sides affect each other. */

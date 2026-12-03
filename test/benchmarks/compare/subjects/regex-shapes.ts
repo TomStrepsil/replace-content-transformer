@@ -2,10 +2,9 @@
 import { RegexSearchStrategy } from "../../../../src/search-strategies/regex/search-strategy.ts";
 import { drive } from "../../regex-shapes/drive.ts";
 import { chunksOf, shapes, type ContentShape } from "../../regex-shapes/shapes.ts";
-import type { Scenario, Subject } from "./types.ts";
+import { SHORT_STREAM_LENGTH, type Scenario, type Subject } from "./types.ts";
 
 const STRATEGY = "src/search-strategies/regex/search-strategy.ts";
-const SHORT_STREAM_LENGTH = 1024;
 
 function scenarioOf(shape: ContentShape): Scenario {
   const strategy = new RegexSearchStrategy(shape.pattern);

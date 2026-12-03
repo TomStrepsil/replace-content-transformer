@@ -8,7 +8,9 @@ const context: ComparisonContext = {
   floor: Math.log(1.02),
   budgetSeconds: 300,
   processes: 1,
-  failedProcesses: []
+  firstSeed: 7,
+  failedProcesses: [],
+  notInstalled: []
 };
 const machine = { cpu: "Test CPU", cores: 4, arch: "arm64", platform: "linux" };
 const counts = { outputChunks: 10, peakHeld: 7 };
@@ -24,7 +26,7 @@ function pair(subject: string, scenario: string, ratios: number[], { held = 7 } 
 }
 
 function result(runtime: RuntimeName, pairs: MeasuredPair[]): WorkerResult {
-  return { runtime, version: "1.0.0", machine, seed: 1, pairs, unpaired: [] };
+  return { runtime, version: "1.0.0", machine, pairs, unpaired: [] };
 }
 
 function wallClock(result: PairResult): WallClockPairResult {
@@ -224,6 +226,12 @@ describe("markdown", () => {
     expect(escaped).toContain("| s | node | 1.00x | 1.00x (alternation — /a\\|b\\*/) – 1.00x (alternation — /a\\|b\\*/) |");
   });
 
+  it("escapes the CPU name's markdown characters", () => {
+    const measured = { ...result("node", [pair("s", "x", unchanged)]), machine: { ...machine, cpu: "CPU <x>" } };
+
+    expect(markdown(analyse([measured], context))).toContain("on CPU \\<x\\> (4 cores");
+  });
+
   it("leaves a backslash before a letter as it is", () => {
     const escaped = markdown(analyse([result("node", [pair("s", "/\\d/", unchanged)])], context));
 
@@ -256,6 +264,16 @@ describe("markdown", () => {
     const failed = { ...context, failedProcesses: [{ runtime: "bun" as const, process: 1, detail: "exited with status 1" }] };
 
     expect(markdown(analyse([result("node", [pair("s", "x", unchanged)])], failed))).toContain("- bun, process 1: exited with status 1");
+  });
+
+  it("gives the first process's seed, so the order can be replayed", () => {
+    expect(markdown(analyse([result("node", [pair("s", "x", unchanged)])], context))).toContain("300 s budget, first seed 7.");
+  });
+
+  it("names the runtimes the change needs that aren't installed", () => {
+    const missing = { ...context, notInstalled: ["bun" as const, "deno" as const] };
+
+    expect(markdown(analyse([result("node", [pair("s", "x", unchanged)])], missing))).toContain("**Not measured on bun, deno**");
   });
 });
 

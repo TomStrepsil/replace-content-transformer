@@ -8,19 +8,19 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomInt } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { buildSides, loadSubjects, type Sides } from "./sides.ts";
-import { analyse, html, markdown, ONE_PROCESS_WARNING, type FailedProcess } from "./report.ts";
+import { analyse, html, markdown, ONE_PROCESS_WARNING } from "./report.ts";
 import { changedFiles, createSourceGraph, measuredChanges, mergeBase, runtimesFor, selectSubjects } from "./select.ts";
 import type { LoadedSubjects, Subject } from "./subjects/types.ts";
-import { pairKey, type SimulationResult, type WorkerPlan, type WorkerResult } from "./protocol.ts";
+import type { SimulationResult } from "./protocol.ts";
 import type { RuntimeName } from "./runtime.ts";
-import { CYCLE, type Round } from "./scheduler.ts";
+import { CYCLE } from "./scheduler.ts";
 import { simulateComparison } from "./simulation/compare.ts";
 import { dockerCpus } from "./simulation/simulator.ts";
+import { measureByWallClock, type WallClockResults } from "./wall-clock.ts";
 
 const RUNTIMES: RuntimeName[] = ["node", "bun", "deno"];
 const SECONDS_PER_UNIT: Record<string, number> = { s: 1, m: 60, h: 3600 };
@@ -28,6 +28,8 @@ const NS_PER_MS = 1e6;
 const MS_PER_SECOND = 1e3;
 const SIMULATED_SECONDS_PER_PROCESS = 8;
 const SIMULATED_SIDES = 2;
+const SIDE_COUNT = 3;
+const SECONDS_PER_MINUTE = 60;
 
 const { values: options, positionals } = parseArgs({
   allowPositionals: true,
@@ -79,17 +81,6 @@ function isInstalled(runtime: RuntimeName): boolean {
   return runtime === "node" || spawnSync(runtime, ["--version"], { stdio: "ignore" }).status === 0;
 }
 
-function workerCommand(runtime: RuntimeName, worker: string, plan: string): [string, string[]] {
-  switch (runtime) {
-    case "node":
-      return [process.execPath, [worker, plan]];
-    case "bun":
-      return ["bun", ["run", worker, plan]];
-    case "deno":
-      return ["deno", ["run", "--allow-read", "--allow-write", "--allow-env", "--allow-sys", worker, plan]];
-  }
-}
-
 const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const buildRoot = path.join(repoRoot, "test/benchmarks/build");
 const reportDirectory = path.join(buildRoot, "compare-report");
@@ -107,8 +98,6 @@ const processes = whole("processes", 1);
 const firstSeed = options.seed ? whole("seed", 0) : randomInt(2 ** 31);
 const budgetSeconds = options.budget ? seconds(options.budget) : undefined;
 
-const SIDE_COUNT = 3;
-const SECONDS_PER_MINUTE = 60;
 const toWholeCycles = (rounds: number) => Math.ceil(rounds / CYCLE.length) * CYCLE.length;
 const minRounds = toWholeCycles(whole("min-rounds", 0));
 const maxRounds = toWholeCycles(whole("max-rounds", 1));
@@ -124,7 +113,9 @@ const unknownRuntime = wanted?.find((runtime) => !RUNTIMES.includes(runtime as R
 if (unknownRuntime) throw new Error(`--runtimes ${unknownRuntime} isn't one of ${RUNTIMES.join(", ")}`);
 const needed = options.all || runtimesFor(changed) === "all" ? RUNTIMES : (["node"] as RuntimeName[]);
 const asked = needed.filter((runtime) => !wanted || wanted.includes(runtime));
-const runtimes = asked.filter(isInstalled);
+const installed = new Map(asked.map((runtime) => [runtime, isInstalled(runtime)]));
+const runtimes = asked.filter((runtime) => installed.get(runtime));
+const notInstalled = asked.filter((runtime) => !installed.get(runtime));
 
 const simulateNode = runtimes.includes("node") && !options["wall-clock"];
 const wallClockRuntimes = simulateNode ? runtimes.filter((runtime) => runtime !== "node") : runtimes;
@@ -146,6 +137,10 @@ let nothingMeasured =
 console.error(
   `${changed.length} file(s) changed between ${baseRef} (${base.slice(0, 10)}) and ${headRef ?? "the working tree"}${nothingMeasured ? "" : `: measuring on ${measuredBy.join(" and ")}`}`
 );
+
+if (!nothingMeasured && notInstalled.length > 0) {
+  console.error(`${notInstalled.join(", ")} not installed, so not measured, though this change is measured on every runtime.`);
+}
 
 let jobs = 0;
 if (!nothingMeasured && simulateNode) {
@@ -175,142 +170,100 @@ function warnOfSharedLoadFailures(baseLoaded: LoadedSubjects | Error, headLoaded
   }
 }
 
-const results: WorkerResult[] = [];
-const failedProcesses: FailedProcess[] = [];
-let simulation: SimulationResult | undefined;
-let pairsPerRuntime = 0;
-const secondsPerRound = (SIDE_COUNT * sliceMs) / MS_PER_SECOND;
-const secondsFor = (rounds: number) => pairsPerRuntime * wallClockRuntimes.length * processes * rounds * secondsPerRound;
-const minutes = (duration: number) => Math.ceil(duration / SECONDS_PER_MINUTE);
+/** The subjects to measure, from what each built side has, and how many of their scenarios both sides have, to pair. */
+async function select(sides: Sides): Promise<{ subjectIds: string[]; pairs: number }> {
+  const [baseLoaded, headLoaded] = await Promise.all([loadSubjects(sides.a), loadSubjects(sides.b)]);
+  if (baseLoaded instanceof Error && headLoaded instanceof Error) {
+    throw new Error(`The subjects don't load against either side: ${headLoaded.message}`);
+  }
+  warnOfSharedLoadFailures(baseLoaded, headLoaded);
+  const onBase = subjectsOn("the base", baseLoaded);
+  const onHead = subjectsOn("the head", headLoaded);
+  const closuresOn = (subjects: Map<string, Subject>, sources: string) => {
+    const graph = createSourceGraph(sources);
+    return new Map([...subjects].map(([id, { uses }]) => [id, graph.closureOf(uses)]));
+  };
+  const subjectIds = options.all
+    ? [...new Set([...onHead.keys(), ...onBase.keys()])]
+    : selectSubjects([closuresOn(onBase, sides.sources.a), closuresOn(onHead, sides.sources.b)], changed);
+  const pairs = subjectIds.reduce((sum, id) => sum + (onBase.has(id) ? (onHead.get(id)?.scenarios.length ?? 0) : 0), 0);
+  return { subjectIds, pairs };
+}
+
+function announce(pairs: number, budget: number, secondsFor: (rounds: number) => number): void {
+  const minutes = (duration: number) => Math.ceil(duration / SECONDS_PER_MINUTE);
+  if (simulateNode) {
+    console.error(
+      `${pairs} pair(s) simulated on Node, ${pairs * SIMULATED_SIDES} process(es), ${jobs} at a time: about ${minutes((pairs * SIMULATED_SIDES * SIMULATED_SECONDS_PER_PROCESS) / jobs)} min, and more for any that change, which are simulated again with optimisation on.`
+    );
+  }
+  if (wallClockRuntimes.length === 0) return;
+  if (processes < 2) console.error(ONE_PROCESS_WARNING.replaceAll("**", ""));
+  const scope = `${pairs} pair(s) on each of ${wallClockRuntimes.length} runtime(s) by wall clock, in ${processes} process(es) each`;
+  if (budgetSeconds === undefined) {
+    console.error(
+      `${scope}: a budget of ${minutes(budget)} min, enough for every pair to run to ${maxRounds} rounds a process. Pairs whose verdict is clear stop sooner, so the run usually takes less. Narrow with --subjects or --suites, or set --budget.`
+    );
+  } else if (secondsFor(minRounds) > budget) {
+    console.error(
+      `${scope} need at least ${minutes(secondsFor(minRounds))} min for ${minRounds} rounds of each a process, beyond loading and checking, so with a ${budget} s budget some will be unmeasured. Raise --budget, or narrow with --subjects or --suites.`
+    );
+  }
+}
+
 let budget = budgetSeconds ?? 0;
+let simulation: SimulationResult | undefined;
+let wallClock: WallClockResults = { results: [], failedProcesses: [] };
 if (!nothingMeasured) {
   console.error("Building the base and the head…");
-  const sides = buildSides({
-    repoRoot,
-    base,
-    head: headRef && head,
-    outDir: path.join(buildRoot, "compare-sides")
-  });
+  const sides = buildSides({ repoRoot, base, head: headRef && head, outDir: path.join(buildRoot, "compare-sides") });
   try {
-    const [baseLoaded, headLoaded] = await Promise.all([loadSubjects(sides.a), loadSubjects(sides.b)]);
-    if (baseLoaded instanceof Error && headLoaded instanceof Error) {
-      throw new Error(`The subjects don't load against either side: ${headLoaded.message}`);
-    }
-    warnOfSharedLoadFailures(baseLoaded, headLoaded);
-    const onBase = subjectsOn("the base", baseLoaded);
-    const onHead = subjectsOn("the head", headLoaded);
-    let selected = [...new Set([...onHead.keys(), ...onBase.keys()])];
-    if (!options.all) {
-      const closuresOn = (subjects: Map<string, Subject>, sources: string) => {
-        const graph = createSourceGraph(sources);
-        return new Map([...subjects].map(([id, { uses }]) => [id, graph.closureOf(uses)]));
-      };
-      selected = selectSubjects([closuresOn(onBase, sides.sources.a), closuresOn(onHead, sides.sources.b)], changed);
-    }
-    pairsPerRuntime = selected.reduce((sum, id) => sum + (onBase.has(id) ? (onHead.get(id)?.scenarios.length ?? 0) : 0), 0);
+    const { subjectIds, pairs } = await select(sides);
+    console.error(`${subjectIds.length} subject(s) selected`);
+    const secondsFor = (rounds: number) => (pairs * wallClockRuntimes.length * processes * rounds * SIDE_COUNT * sliceMs) / MS_PER_SECOND;
     budget = budgetSeconds ?? Math.ceil(secondsFor(maxRounds));
-    console.error(`${selected.length} subject(s) selected`);
-    if (selected.length === 0) nothingMeasured = noSubjectSelected;
-    else await measure(sides, selected);
+    if (subjectIds.length === 0) nothingMeasured = noSubjectSelected;
+    else {
+      announce(pairs, budget, secondsFor);
+      if (simulateNode) {
+        simulation = await simulateComparison({
+          repoRoot,
+          scratch: path.join(buildRoot, "compare-simulation"),
+          jobs,
+          sides,
+          subjectIds,
+          floor: simulationFloor,
+          optimisedFloor
+        });
+      }
+      if (wallClockRuntimes.length > 0) {
+        wallClock = measureByWallClock({
+          repoRoot,
+          scratch: path.join(buildRoot, "compare-plans"),
+          sides,
+          subjectIds,
+          runtimes: wallClockRuntimes,
+          processes,
+          budgetSeconds: budget,
+          firstSeed,
+          measure: { sliceNs: sliceMs * NS_PER_MS, minRounds, maxRounds, floor, earlyStop: !options["no-early-stop"] }
+        });
+      }
+    }
   } finally {
     sides.remove();
   }
 }
 
-async function measure(sides: Sides, selected: string[]): Promise<void> {
-  if (wallClockRuntimes.length > 0 && processes < 2) console.error(ONE_PROCESS_WARNING.replaceAll("**", ""));
-  if (simulateNode) {
-    console.error(
-      `${pairsPerRuntime} pair(s) simulated on Node, ${pairsPerRuntime * SIMULATED_SIDES} process(es), ${jobs} at a time: about ${minutes((pairsPerRuntime * SIMULATED_SIDES * SIMULATED_SECONDS_PER_PROCESS) / jobs)} min, and more for any that change, which are simulated again with optimisation on.`
-    );
-  }
-  if (wallClockRuntimes.length > 0) {
-    const scope = `${pairsPerRuntime} pair(s) on each of ${wallClockRuntimes.length} runtime(s) by wall clock, in ${processes} process(es) each`;
-    if (budgetSeconds === undefined) {
-      console.error(
-        `${scope}: a budget of ${minutes(budget)} min, enough for every pair to run to ${maxRounds} rounds a process. Pairs whose verdict is clear stop sooner, so the run usually takes less. Narrow with --subjects or --suites, or set --budget.`
-      );
-    } else if (secondsFor(minRounds) > budget) {
-      console.error(
-        `${scope} need at least ${minutes(secondsFor(minRounds))} min for ${minRounds} rounds of each a process, beyond loading and checking, so with a ${budget} s budget some will be unmeasured. Raise --budget, or narrow with --subjects or --suites.`
-      );
-    }
-  }
-
-  const worker = fileURLToPath(new URL("./worker.js", import.meta.url));
-  const scratch = path.join(buildRoot, "compare-plans");
-  mkdirSync(scratch, { recursive: true });
-  const priorRounds = new Map<RuntimeName, Record<string, Round[][]>>(wallClockRuntimes.map((runtime) => [runtime, {}]));
-  const allocationSampled = new Set<RuntimeName>();
-  const totalProcesses = processes * wallClockRuntimes.length;
-  let started = 0;
-  try {
-    if (simulateNode) {
-      simulation = await simulateComparison({
-        repoRoot,
-        scratch: path.join(buildRoot, "compare-simulation"),
-        jobs,
-        sides,
-        subjectIds: selected,
-        floor: simulationFloor,
-        optimisedFloor
-      });
-    }
-    const deadline = Date.now() + budget * MS_PER_SECOND;
-    for (let process_ = 0; process_ < processes; process_++) {
-      for (const runtime of wallClockRuntimes) {
-        const seed = firstSeed + started;
-        const planFile = path.join(scratch, `${runtime}-${process_}.json`);
-        const plan: WorkerPlan = {
-          sides,
-          subjectIds: selected,
-          measure: true,
-          priorRounds: priorRounds.get(runtime)!,
-          deadline: Date.now() + Math.max(0, deadline - Date.now()) / (totalProcesses - started),
-          sampleAllocation: !allocationSampled.has(runtime),
-          sliceNs: sliceMs * NS_PER_MS,
-          minRounds,
-          maxRounds,
-          floor,
-          earlyStop: !options["no-early-stop"],
-          seed,
-          output: planFile.replace(/\.json$/, ".result.json")
-        };
-        writeFileSync(planFile, JSON.stringify(plan));
-        console.error(`Measuring on ${runtime}, process ${process_ + 1} of ${processes} (seed ${seed})…`);
-        const [command, args] = workerCommand(runtime, worker, planFile);
-        started++;
-        const { status, signal, error } = spawnSync(command, args, {
-          stdio: ["ignore", "inherit", "inherit"],
-          cwd: path.join(repoRoot, "test/benchmarks")
-        });
-        if (status !== 0) {
-          const detail = error ? error.message : signal ? `killed by ${signal}` : `exited with status ${status}`;
-          failedProcesses.push({ runtime, process: process_ + 1, detail });
-          console.error(`The ${runtime} worker ${detail}: carrying on without its rounds`);
-          continue;
-        }
-        const result: WorkerResult = JSON.parse(readFileSync(plan.output, "utf8"));
-        results.push(result);
-        allocationSampled.add(runtime);
-        for (const { subject, scenario, rounds } of result.pairs) {
-          const key = pairKey(subject, scenario);
-          plan.priorRounds[key] = [...(plan.priorRounds[key] ?? []), rounds];
-        }
-      }
-    }
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
-
-const comparison = analyse(results, {
+const comparison = analyse(wallClock.results, {
   base: { ref: baseRef, sha: base },
   head: { ref: headRef ?? "working tree", sha: head },
   floor,
   budgetSeconds: budget,
   processes,
-  failedProcesses,
+  firstSeed,
+  failedProcesses: wallClock.failedProcesses,
+  notInstalled,
   ...(nothingMeasured && { nothingMeasured })
 }, simulation);
 const summary = markdown(comparison);

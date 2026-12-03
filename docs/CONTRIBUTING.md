@@ -46,7 +46,7 @@ Please be respectful and constructive in all interactions. We aim to maintain a 
 | `npm run bench:algorithms` | Compares algorithms, most of them unexported references                     |
 | `npm run bench:compare`    | Compares a branch with `main`, for the benchmarks the branch touches        |
 
-`bench:compare` simulates Node in Docker: see [setting up simulation](../test/benchmarks/compare/README.md#setting-up-simulation). See [Benchmarks](../test/benchmarks/README.md) for the rest.
+`bench:compare` simulates Node in Docker: see [setting up simulation](../test/benchmarks/compare/README.md#setting-up-simulation). A change to the adapters, the engines, or another file whose cost is known to vary by runtime is also measured on Bun and Deno, by wall clock, so install them to compare one. See [Benchmarks](../test/benchmarks/README.md) for the rest.
 
 ## Before You Start
 

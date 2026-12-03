@@ -108,7 +108,7 @@
     "lint:fix": "eslint . --fix",
     "prepare": "simple-git-hooks",
     "prepublishOnly": "npm run build && clean-pkg-json",
-    "bench:compare": "npm run build -w test/benchmarks --silent && node test/benchmarks/build/test/benchmarks/compare/cli.js"
+    "bench:compare": "npm run build:compare -w test/benchmarks --silent && node test/benchmarks/build/test/benchmarks/compare/cli.js"
   },
   "simple-git-hooks": {
     "pre-commit": "npx lint-staged"

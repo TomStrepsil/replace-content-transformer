@@ -8,24 +8,28 @@ export type Side = "a" | "aPrime" | "b";
 
 export const pairKey = (subject: string, scenario: string) => `${subject}\u0000${scenario}`;
 
-/** What the orchestrator asks one worker process to measure. */
-export interface WorkerPlan {
-  sides: Record<Side, string>;
-  subjectIds: string[];
-  /** Whether to measure by wall clock, or only to pair, check and count the scenarios, for simulation to measure. */
-  measure: boolean;
+/** How a worker measures by wall clock, interleaving the sides of each pair. */
+export interface WallClockPlan {
   /** Each earlier process's rounds on this runtime, by pair key, so a pair stops on all of its rounds. */
   priorRounds: Record<string, Round[][]>;
-  /** When this process stops measuring, as `Date.now()` milliseconds, counting its loading, checking and allocation sampling. */
-  deadline: number;
-  /** Whether to sample allocation: once on each runtime is enough, since it doesn't vary between processes. */
-  sampleAllocation: boolean;
   sliceNs: number;
   minRounds: number;
   maxRounds: number;
   floor: number;
   earlyStop: boolean;
   seed: number;
+}
+
+/** What the orchestrator asks one worker process to do. */
+export interface WorkerPlan {
+  sides: Record<Side, string>;
+  subjectIds: string[];
+  /** Whether to sample allocation: once on each runtime is enough, since it doesn't vary between processes. */
+  sampleAllocation: boolean;
+  /** When this process stops measuring, as `Date.now()` milliseconds, counting its loading, checking and allocation sampling. Absent, it has no limit. */
+  deadline?: number;
+  /** Absent, the worker only pairs, checks and counts the scenarios, for simulation to measure. */
+  wallClock?: WallClockPlan;
   output: string;
 }
 
@@ -51,11 +55,17 @@ export interface Unpaired {
   detail?: string;
 }
 
+/** A worker process that didn't finish, so its rounds are missing from the comparison. */
+export interface FailedProcess {
+  runtime: RuntimeName;
+  process: number;
+  detail: string;
+}
+
 export interface WorkerResult {
   runtime: RuntimeName;
   version: string;
   machine: Machine;
-  seed: number;
   pairs: MeasuredPair[];
   unpaired: Unpaired[];
 }

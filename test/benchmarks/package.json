@@ -38,7 +38,8 @@
     "bench:lookahead-engine": "./lookahead-engine/run.sh",
     "bench:lookahead-engine:timeline": "./lookahead-engine/run.sh --timeline",
     "bench:lookahead-engine:scenario": "./lookahead-engine/run.sh --scenario",
-    "prebench:compare": "npm run build --silent",
+    "build:compare": "tsc -p tsconfig.build.json --noCheck",
+    "prebench:compare": "npm run build:compare --silent",
     "bench:compare": "node build/test/benchmarks/compare/cli.js"
   },
   "devDependencies": {
