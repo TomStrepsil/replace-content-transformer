@@ -16,6 +16,7 @@ jobs:
   release:
     if: ${{ github.ref_name == 'main' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -23,14 +24,17 @@ jobs:
         id: app-token
         uses: actions/create-github-app-token@v3
         with:
-          client-id: ${{ secrets.APP_ID }}
+          client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
 
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           token: ${{ steps.app-token.outputs.token }}
+          persist-credentials: true
 
       - name: Setup Node
         uses: ./.github/actions/setup-node
@@ -44,6 +48,7 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           # Always scan from the last stable tag so that every PR since the previous
           # stable release is counted, regardless of how many betas have been cut.
@@ -61,7 +66,7 @@ jobs:
           fi
 
           # All commits since the last stable tag (or all history if there is no tag)
-          ALL_COMMITS=$(git log $RANGE --oneline)
+          ALL_COMMITS=$(git log ${RANGE:+"$RANGE"} --oneline)
 
           if [ -z "$ALL_COMMITS" ]; then
             echo "❌ Error: No commits found since $LAST_STABLE_TAG"
@@ -106,13 +111,13 @@ jobs:
               echo "No merged PR found for $SOURCE: $COMMIT_MESSAGE"
             fi
 
-            if echo "$PR_BODY" | grep -q "\[[xX]\] \*\*MAJOR\*\*"; then
+            if grep -q "\[[xX]\] \*\*MAJOR\*\*" <<< "$PR_BODY"; then
               echo "Found MAJOR bump in $SOURCE"
               MAX_BUMP=3
-            elif echo "$PR_BODY" | grep -q "\[[xX]\] \*\*MINOR\*\*"; then
+            elif grep -q "\[[xX]\] \*\*MINOR\*\*" <<< "$PR_BODY"; then
               echo "Found MINOR bump in $SOURCE"
               if [ $MAX_BUMP -lt 2 ]; then MAX_BUMP=2; fi
-            elif echo "$PR_BODY" | grep -q "\[[xX]\] \*\*PATCH\*\*"; then
+            elif grep -q "\[[xX]\] \*\*PATCH\*\*" <<< "$PR_BODY"; then
               echo "Found PATCH bump in $SOURCE"
               if [ $MAX_BUMP -lt 1 ]; then MAX_BUMP=1; fi
             else
@@ -139,10 +144,10 @@ jobs:
 
           echo "Bump type: $BUMP_TYPE"
 
-          if [[ "${{ inputs.prerelease }}" == "true" ]]; then
+          if [[ "$PRERELEASE" == "true" ]]; then
             corepack npm version "pre${BUMP_TYPE}" --preid=beta --no-git-tag-version
             # Increment past any already-published betas for this target version
-            while git tag -l "v$(node -p "require('./package.json').version")" | grep -q .; do
+            while [ -n "$(git tag -l "v$(node -p "require('./package.json').version")")" ]; do
               corepack npm version prerelease --preid=beta --no-git-tag-version
             done
           else
@@ -151,13 +156,14 @@ jobs:
 
           version=$(node -p "require('./package.json').version")
           echo "New version: $version"
-          echo "version=$version" >> $GITHUB_OUTPUT
-          echo "bump_type=$BUMP_TYPE" >> $GITHUB_OUTPUT
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "bump_type=$BUMP_TYPE" >> "$GITHUB_OUTPUT"
 
       - name: Update CHANGELOG.md
         if: ${{ !inputs.prerelease }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
           DATE=$(date +%Y-%m-%d)
 
           TEMP_FILE=$(mktemp)
@@ -192,34 +198,42 @@ jobs:
 
       - name: Commit, tag, and push (stable)
         if: ${{ !inputs.prerelease && !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           git add docs/CHANGELOG.md package.json package-lock.json
-          git commit -m "Release version ${{ steps.version.outputs.version }}"
+          git commit -m "Release version $VERSION"
           git push origin main
-          git tag -a "v${{ steps.version.outputs.version }}" -m "Release version ${{ steps.version.outputs.version }}"
-          git push origin "v${{ steps.version.outputs.version }}"
+          git tag -a "v$VERSION" -m "Release version $VERSION"
+          git push origin "v$VERSION"
 
       - name: Commit, tag, and push (pre-release)
         if: ${{ inputs.prerelease && !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
           # Create an ephemeral local branch so the version bump commit has a clean
           # parent chain. Only the tag is pushed to the remote — the branch is never
           # pushed, keeping main's package.json at the last stable version.
           # The tagged commit remains reachable (and publishable) via the tag alone.
-          git checkout -b "release/v${{ steps.version.outputs.version }}"
+          git checkout -b "release/v$VERSION"
           git add package.json package-lock.json
-          git commit -m "Release version ${{ steps.version.outputs.version }}"
-          git tag -a "v${{ steps.version.outputs.version }}" -m "Release version ${{ steps.version.outputs.version }}"
-          git push origin "v${{ steps.version.outputs.version }}"
+          git commit -m "Release version $VERSION"
+          git tag -a "v$VERSION" -m "Release version $VERSION"
+          git push origin "v$VERSION"
 
       - name: Dry run summary
         if: ${{ inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUMP_TYPE: ${{ steps.version.outputs.bump_type }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           echo "=== DRY RUN — no changes were pushed ==="
-          echo "Would release: v${{ steps.version.outputs.version }}"
-          echo "Bump type:     ${{ steps.version.outputs.bump_type }}"
-          echo "Pre-release:   ${{ inputs.prerelease }}"
-          if [[ "${{ inputs.prerelease }}" != "true" ]]; then
+          echo "Would release: v$VERSION"
+          echo "Bump type:     $BUMP_TYPE"
+          echo "Pre-release:   $PRERELEASE"
+          if [[ "$PRERELEASE" != "true" ]]; then
             echo ""
             echo "CHANGELOG.md diff:"
             git diff docs/CHANGELOG.md
@@ -228,17 +242,22 @@ jobs:
       - name: Create Draft GitHub Release
         if: ${{ !inputs.dry_run }}
         uses: actions/github-script@v9
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUMP_TYPE: ${{ steps.version.outputs.bump_type }}
+          PRERELEASE: ${{ inputs.prerelease }}
         with:
           script: |
-            const tagName = 'v${{ steps.version.outputs.version }}';
-            const isPrerelease = ${{ inputs.prerelease }};
+            const { VERSION, BUMP_TYPE, PRERELEASE } = process.env;
+            const tagName = `v${VERSION}`;
+            const isPrerelease = PRERELEASE === 'true';
 
             const release = await github.rest.repos.createRelease({
               owner: context.repo.owner,
               repo: context.repo.repo,
               tag_name: tagName,
               name: `Release ${tagName}`,
-              body: `Release version ${{ steps.version.outputs.version }} (${{ steps.version.outputs.bump_type }} bump)\n\nSee [CHANGELOG.md](https://github.com/${context.repo.owner}/${context.repo.repo}/blob/main/docs/CHANGELOG.md) for details.`,
+              body: `Release version ${VERSION} (${BUMP_TYPE} bump)\n\nSee [CHANGELOG.md](https://github.com/${context.repo.owner}/${context.repo.repo}/blob/main/docs/CHANGELOG.md) for details.`,
               draft: true,
               prerelease: isPrerelease,
               generate_release_notes: true

@@ -1,0 +1,199 @@
+import { gate, sameCodeTally, type GateConfig } from "./gate.ts";
+import type { Comparison, PairResult, SimulatedPairResult, WallClockPairResult } from "./report.ts";
+import type { RuntimeName } from "./runtime.ts";
+
+const config: GateConfig = { simulationThreshold: 0.005, wallClock: { blocking: false, threshold: 0.05, shortStreamThreshold: 0.1 } };
+const blockingWallClock: GateConfig = { ...config, wallClock: { ...config.wallClock, blocking: true } };
+const counts = { a: { outputChunks: 1, peakHeld: 0 }, b: { outputChunks: 1, peakHeld: 0 } };
+const exactly = (value: number) => ({ estimate: value, low: value, high: value });
+
+function simulated(ratio: number, { optimised, scenario = "64 B chunks" }: { optimised?: SimulatedPairResult["optimised"]; scenario?: string } = {}): SimulatedPairResult {
+  return {
+    method: "simulation",
+    runtime: "node",
+    subject: "api/regex/web-text-transformer/serial",
+    scenario,
+    shortStream: false,
+    ratio: exactly(ratio),
+    band: { low: 1 / 1.005, high: 1.005 },
+    verdict: ratio > 1.005 ? "regressed" : ratio < 1 / 1.005 ? "improved" : "within noise",
+    counts,
+    cycles: { a: 100, b: 100 * ratio },
+    instructions: { a: 100, b: 100 * ratio },
+    ...(optimised && { optimised })
+  };
+}
+
+function wallClock(ratio: number, verdict: PairResult["verdict"], { runtime = "bun" as RuntimeName, shortStream = false } = {}): WallClockPairResult {
+  return {
+    method: "wall clock",
+    runtime,
+    subject: "api/regex/web-text-transformer/serial",
+    scenario: "64 B chunks",
+    shortStream,
+    ratio: { estimate: ratio, low: ratio - 0.01, high: ratio + 0.01 },
+    band: { low: 0.98, high: 1.02 },
+    verdict,
+    counts,
+    rounds: [],
+    aa: exactly(1),
+    processRatios: [ratio, ratio],
+    processesDisagree: false,
+    tooFewProcesses: false,
+    interaction: false,
+    nanoseconds: { a: exactly(100), b: exactly(100 * ratio) }
+  };
+}
+
+function comparison(pairs: PairResult[], extra: Partial<Comparison> = {}): Comparison {
+  return {
+    schemaVersion: 1,
+    base: { ref: "base", sha: "aaaa" },
+    head: { ref: "working tree", sha: "bbbb" },
+    floor: Math.log(1.02),
+    budgetSeconds: 0,
+    processes: 2,
+    firstSeed: 1,
+    failedProcesses: [],
+    notInstalled: [],
+    simulation: { floor: Math.log(1.005), optimisedFloor: Math.log(1.02), valgrind: "3.26.0-0codspeed14" },
+    runtimes: [{ name: "node", method: "simulation", version: "24.20.0", machine: { cpu: "x", cores: 4, arch: "arm64", platform: "linux" } }],
+    pairs,
+    unpaired: [],
+    ...extra
+  };
+}
+
+describe("gate", () => {
+  it("fails on a simulated regression above the threshold", () => {
+    expect(gate(comparison([simulated(1.01)]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("passes a simulated regression within the threshold", () => {
+    expect(gate(comparison([simulated(1.008)]), { ...config, simulationThreshold: 0.01 }, { accepted: false }).failed).toBe(false);
+  });
+
+  it("passes a simulated regression that the run with optimisation on reverses", () => {
+    const reversed = simulated(1.01, { optimised: { ratio: 0.97, outcome: "reverses" } });
+
+    expect(gate(comparison([reversed]), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it.each(["holds", "within noise"] as const)("fails on a simulated regression that optimisation on leaves %s", (outcome) => {
+    const regression = simulated(1.01, { optimised: { ratio: 1.01, outcome } });
+
+    expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("fails on a simulated improvement that the run with optimisation on reverses", () => {
+    const reversed = simulated(0.97, { optimised: { ratio: 1.04, outcome: "reverses" } });
+
+    expect(gate(comparison([reversed]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it.each(["holds", "within noise"] as const)("passes a simulated improvement that optimisation on leaves %s", (outcome) => {
+    const improvement = simulated(0.97, { optimised: { ratio: 0.99, outcome } });
+
+    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it("fails closed on a simulated improvement whose optimised run failed", () => {
+    const improvement = simulated(0.97, { optimised: { failure: "on the head: exited with status 137" } });
+
+    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("fails closed on a simulated regression whose optimised run failed, even when the PR accepts its regressions", () => {
+    const regression = simulated(1.01, { optimised: { failure: "on the head: exited with status 137" } });
+
+    expect(gate(comparison([regression]), config, { accepted: true }).failed).toBe(true);
+  });
+
+  it("fails on a simulated regression whose optimised run failed", () => {
+    const regression = simulated(1.01, { optimised: { failure: "on the head: exited with status 1" } });
+
+    expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("reports, without failing, a wall clock regression while wall clock doesn't block", () => {
+    const result = gate(comparison([wallClock(1.2, "regressed")]), config, { accepted: false });
+
+    expect(result.failed).toBe(false);
+    expect(result.reported).toHaveLength(1);
+  });
+
+  it("fails on a wall clock regression beyond its threshold, once wall clock blocks", () => {
+    expect(gate(comparison([wallClock(1.08, "regressed")]), blockingWallClock, { accepted: false }).failed).toBe(true);
+    expect(gate(comparison([wallClock(1.08, "regressed", { shortStream: true })]), blockingWallClock, { accepted: false }).failed).toBe(false);
+  });
+
+  it("fails closed, once wall clock blocks, on an inconclusive pair that may be slower than its threshold", () => {
+    const inconclusive = { ...wallClock(1.02, "inconclusive"), processRatios: [1, 1.07] };
+
+    expect(gate(comparison([inconclusive]), blockingWallClock, { accepted: true }).failed).toBe(true);
+  });
+
+  it("passes, once wall clock blocks, an inconclusive pair that can't be slower than its threshold", () => {
+    expect(gate(comparison([wallClock(1.02, "inconclusive")]), blockingWallClock, { accepted: false }).failed).toBe(false);
+  });
+
+  it("passes an inconclusive wall clock pair while wall clock doesn't block", () => {
+    const inconclusive = { ...wallClock(1.02, "inconclusive"), processRatios: [1, 1.07] };
+
+    expect(gate(comparison([inconclusive]), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it("passes, still listing the regressions, when the PR accepts them", () => {
+    const result = gate(comparison([simulated(1.01)]), config, { accepted: true });
+
+    expect(result.failed).toBe(false);
+    expect(result.blocking).toHaveLength(1);
+  });
+
+  it.each(["unmeasured", "invalid"] as const)("fails closed on a Node pair it couldn't judge, %s", (reason) => {
+    const result = gate(comparison([], { unpaired: [{ subject: "s", scenario: "x", reason, runtime: "node" }] }), config, { accepted: true });
+
+    expect(result.failed).toBe(true);
+  });
+
+  it("reports, without failing, a Bun pair it couldn't judge while wall clock doesn't block", () => {
+    expect(gate(comparison([], { unpaired: [{ subject: "s", scenario: "x", reason: "unmeasured", runtime: "bun" }] }), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it("fails closed when Node was measured by wall clock instead of simulation", () => {
+    const byWallClock = comparison([wallClock(1, "within noise", { runtime: "node" })], { simulation: undefined });
+
+    expect(gate(byWallClock, config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("fails closed when a runtime the change needs isn't installed", () => {
+    expect(gate(comparison([], { notInstalled: ["node"] }), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("summarises its verdict above the bench:compare summary", () => {
+    const { summary } = gate(comparison([simulated(1.01)]), config, { accepted: false });
+
+    expect(summary.indexOf("### Performance gate")).toBeLessThan(summary.indexOf("### Performance:"));
+  });
+});
+
+describe("sameCodeTally", () => {
+  it("counts, by runtime, the false verdicts among the judged wall clock pairs, apart from the inconclusive and unpaired pairs and failed processes", () => {
+    const pairs = [wallClock(1.1, "regressed"), wallClock(0.9, "improved", { runtime: "deno" }), wallClock(1, "within noise"), wallClock(1, "inconclusive")];
+    const sameCode = comparison(pairs, {
+      unpaired: [{ subject: "s", scenario: "x", reason: "unmeasured", runtime: "bun" }],
+      failedProcesses: [{ runtime: "deno", process: 2, detail: "exited with status 1" }]
+    });
+
+    expect(sameCodeTally(sameCode, config)).toEqual({
+      bun: { judged: 2, falseVerdicts: 1, inconclusive: 1, inconclusivePastThreshold: 0, unpaired: 1, failedProcesses: 0 },
+      deno: { judged: 1, falseVerdicts: 1, inconclusive: 0, inconclusivePastThreshold: 0, unpaired: 0, failedProcesses: 1 }
+    });
+  });
+
+  it("counts the inconclusive pairs that may be slower than their threshold, which would fail the gate once wall clock blocks", () => {
+    const pastThreshold = { ...wallClock(1.02, "inconclusive"), processRatios: [0.99, 1.08] };
+
+    expect(sameCodeTally(comparison([pastThreshold, wallClock(1.02, "inconclusive")]), config).bun).toMatchObject({ inconclusive: 2, inconclusivePastThreshold: 1 });
+  });
+});

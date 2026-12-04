@@ -40,7 +40,9 @@
     "bench:lookahead-engine:scenario": "./lookahead-engine/run.sh --scenario",
     "build:compare": "tsc -p tsconfig.build.json --noCheck",
     "prebench:compare": "npm run build:compare --silent",
-    "bench:compare": "node build/test/benchmarks/compare/cli.js"
+    "bench:compare": "node build/test/benchmarks/compare/cli.js",
+    "prebench:gate": "npm run build:compare --silent",
+    "bench:gate": "node build/test/benchmarks/compare/gate-cli.js"
   },
   "devDependencies": {
     "@codspeed/core": "6.1.1",

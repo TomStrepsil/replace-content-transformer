@@ -1,0 +1,263 @@
+name: Performance
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: Wall clock budget for comparing the base against itself on Bun and Deno
+        type: string
+        default: 30m
+permissions:
+  contents: read
+
+jobs:
+  measure:
+    name: Performance measurement
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    concurrency:
+      group: ${{ github.run_attempt == '1' && format('performance-{0}', github.ref) || format('performance-rerun-{0}', github.run_id) }}
+      cancel-in-progress: true
+    outputs:
+      src: ${{ steps.changes.outputs.src }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check for changes to src/
+        id: changes
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- src; then
+            echo "src=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "src=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Read the base's gate
+        if: steps.changes.outputs.src == 'true'
+        run: |
+          mkdir -p performance
+          if ! git show HEAD^1:test/benchmarks/compare/gate.json > performance/gate.json 2> /dev/null; then
+            cp test/benchmarks/compare/gate.json performance/gate.json
+          fi
+
+      - name: Setup Node
+        if: steps.changes.outputs.src == 'true'
+        uses: ./.github/actions/setup-node
+
+      - name: Setup Bun
+        if: steps.changes.outputs.src == 'true'
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Setup Deno
+        if: steps.changes.outputs.src == 'true'
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .tool-versions
+
+      - name: Restore the simulation image
+        if: steps.changes.outputs.src == 'true'
+        id: image
+        uses: actions/cache/restore@v6
+        with:
+          path: simulation-image.tar
+          key: simulation-image-${{ runner.arch }}-${{ hashFiles('test/benchmarks/compare/simulation/Dockerfile', 'test/benchmarks/compare/simulation/simulate.sh') }}
+
+      - name: Load the simulation image
+        if: steps.image.outputs.cache-hit == 'true'
+        run: docker load --input simulation-image.tar
+
+      - name: Compare with the base
+        if: steps.changes.outputs.src == 'true'
+        run: >-
+          corepack npm run bench:compare --
+          "$(git rev-parse HEAD^1)"
+          --json performance/report.json
+          --markdown performance/report.md
+          --html performance/report.html
+
+      - name: Save the simulation image
+        if: steps.changes.outputs.src == 'true' && steps.image.outputs.cache-hit != 'true' && !cancelled()
+        run: docker save --output simulation-image.tar bench-compare-simulation || true
+
+      - name: Cache the simulation image
+        if: steps.changes.outputs.src == 'true' && steps.image.outputs.cache-hit != 'true' && hashFiles('simulation-image.tar') != ''
+        uses: actions/cache/save@v6
+        with:
+          path: simulation-image.tar
+          key: ${{ steps.image.outputs.cache-primary-key }}
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: performance-report
+          path: performance
+          if-no-files-found: ignore
+          overwrite: true
+
+  performance:
+    name: Performance
+    needs: measure
+    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      statuses: read
+
+    steps:
+      - name: Check the measurement finished
+        id: measured
+        run: |
+          if [ "$RESULT" != success ]; then
+            echo "❌ \`bench:compare\` didn't finish, so the gate couldn't run. See the measurement job's log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if [ "$SRC" != true ]; then
+            echo "No change to \`src/\`, so nothing to measure." >> "$GITHUB_STEP_SUMMARY"
+          fi
+        env:
+          RESULT: ${{ needs.measure.result }}
+          SRC: ${{ needs.measure.outputs.src }}
+
+      - name: Checkout code
+        if: needs.measure.outputs.src == 'true'
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        if: needs.measure.outputs.src == 'true'
+        uses: ./.github/actions/setup-node
+
+      - name: Download the report
+        if: needs.measure.outputs.src == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: performance-report
+          path: performance
+          run-id: ${{ github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Apply the base's gate
+        if: needs.measure.outputs.src == 'true'
+        run: |
+          set -o pipefail
+          accepted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" \
+            | jq -r --arg context "performance-accepted (#$PR)" '[.statuses[] | select(.context == $context)][0].state // ""')
+          acceptance=()
+          if [ "$accepted" = success ]; then acceptance=(--accepted); fi
+          corepack npm run bench:gate -- \
+            performance/report.json \
+            --config performance/gate.json \
+            --summary "$GITHUB_STEP_SUMMARY" \
+            "${acceptance[@]}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+
+  simulation-image:
+    name: Cache the simulation image for PRs
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Look for the cached simulation image
+        id: image
+        uses: actions/cache/restore@v6
+        with:
+          path: simulation-image.tar
+          key: simulation-image-${{ runner.arch }}-${{ hashFiles('test/benchmarks/compare/simulation/Dockerfile', 'test/benchmarks/compare/simulation/simulate.sh') }}
+          lookup-only: true
+
+      - name: Setup Node
+        if: steps.image.outputs.cache-hit != 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Build the simulation image
+        if: steps.image.outputs.cache-hit != 'true'
+        run: |
+          node test/benchmarks/compare/simulation/build-image.ts
+          docker save --output simulation-image.tar bench-compare-simulation
+
+      - name: Cache the simulation image
+        if: steps.image.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: simulation-image.tar
+          key: ${{ steps.image.outputs.cache-primary-key }}
+
+  same-code:
+    name: Bun and Deno, the base against itself
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .tool-versions
+
+      - name: Compare the base against itself
+        run: >-
+          corepack npm run bench:compare --
+          "$GITHUB_SHA" --head "$GITHUB_SHA"
+          --all --suites api --runtimes bun,deno
+          --budget "$BUDGET"
+          --json same-code/report.json
+          --markdown same-code/report.md
+          --html same-code/report.html
+        env:
+          BUDGET: ${{ inputs.budget }}
+
+      - name: Count the false verdicts
+        run: corepack npm run bench:gate -- same-code/report.json --same-code "same-code/$GITHUB_RUN_ID" --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: same-code-${{ github.run_id }}
+          path: same-code
+          if-no-files-found: ignore
