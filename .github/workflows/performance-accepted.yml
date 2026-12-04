@@ -33,6 +33,7 @@ jobs:
 
       - name: Re-run this PR's gate once its measurement finishes
         run: |
+          set -o pipefail
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/performance.yml/runs?event=pull_request&head_sha=$HEAD_SHA" \
             | jq --arg repo "$HEAD_REPO" --arg ref "$HEAD_REF" '[.workflow_runs[] | select(.head_repository.full_name == $repo and .head_branch == $ref)][0].id // empty')
           if [ -z "$run" ]; then
@@ -52,6 +53,7 @@ jobs:
     name: Withdraw the acceptance from new commits
     if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'performance-accepted')
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       pull-requests: write
 

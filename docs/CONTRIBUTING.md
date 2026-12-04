@@ -107,6 +107,12 @@ Check code quality:
 npm run lint
 ```
 
+If you change anything under `.github/`, also run [jactionlint](https://jactionlint.jdx.dev), which checks the workflows for mistakes and security problems. Install the version in [`.tool-versions`](../.tool-versions) with mise (`mise install`), pipx or the other [installation methods](https://jactionlint.jdx.dev/install). CI runs the same version with the online checks on, and the configuration is in `.github/jactionlint.yaml`:
+
+```bash
+jactionlint --online
+```
+
 ### 6. Commit Your Changes
 
 Write clear, descriptive commit messages:
