@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/jdx/jactionlint/main/schema/jactionlint-config.json
+profile: default
+
+rules:
+  unpinned-uses:
+    policies:
+      "*": ref-pin
+
+ignores:
+  - rule: dangerous-triggers
+    file: .github/workflows/performance-accepted.yml
+    reason: reads no pull request code; only re-runs the performance gate when the performance-accepted label changes
+  - rule: concurrency-limits
+    file: .github/workflows/performance.yml
+    reason: the measurement job sets its own group, so a re-run of the gate is not cancelled by a newer push
+  - rule: concurrency-limits
+    file: .github/workflows/performance-accepted.yml
+    reason: the re-gate job sets its own group per pull request; withdrawing the label must run for every push

@@ -1,0 +1,67 @@
+name: Performance accepted
+
+on:
+  pull_request_target:
+    branches: [main]
+    types: [labeled, unlabeled, synchronize]
+permissions: {}
+
+jobs:
+  regate:
+    name: Re-run the performance gate
+    if: >-
+      (github.event.action == 'labeled' || github.event.action == 'unlabeled')
+      && github.event.label.name == 'performance-accepted'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    concurrency:
+      group: performance-accepted-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      actions: write
+      statuses: write
+
+    steps:
+      - name: Record the acceptance against the head commit
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" -f context="performance-accepted (#$PR)" -f state="$STATE" -f description="$DESCRIPTION" > /dev/null
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
+          STATE: ${{ github.event.action == 'labeled' && 'success' || 'pending' }}
+          DESCRIPTION: ${{ github.event.action == 'labeled' && 'Performance regressions accepted at this commit' || 'Acceptance withdrawn' }}
+
+      - name: Re-run this PR's gate once its measurement finishes
+        run: |
+          set -o pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/performance.yml/runs?event=pull_request&head_sha=$HEAD_SHA" \
+            | jq --arg repo "$HEAD_REPO" --arg ref "$HEAD_REF" '[.workflow_runs[] | select(.head_repository.full_name == $repo and .head_branch == $ref)][0].id // empty')
+          if [ -z "$run" ]; then
+            echo "No Performance run for $HEAD_SHA yet: it will read the acceptance when it gates." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh run watch "$run" --repo "$GITHUB_REPOSITORY" --interval 60 > /dev/null
+          job=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" --jq '.jobs[] | select(.name == "Performance") | .id')
+          gh run rerun --job "$job" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+
+  withdraw:
+    name: Withdraw the acceptance from new commits
+    if: github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'performance-accepted')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Remove the performance-accepted label
+        run: |
+          gh api --method DELETE "repos/$GITHUB_REPOSITORY/issues/$PR/labels/performance-accepted" > /dev/null
+          echo "New commits removed \`performance-accepted\`: add it again if they keep the regression on purpose." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}

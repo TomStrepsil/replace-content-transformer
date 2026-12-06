@@ -1,0 +1,8 @@
+{
+  "simulationThreshold": 0.005,
+  "wallClock": {
+    "blocking": false,
+    "threshold": 0.05,
+    "shortStreamThreshold": 0.1
+  }
+}

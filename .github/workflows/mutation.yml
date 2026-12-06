@@ -22,6 +22,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Setup Node
@@ -35,7 +36,9 @@ jobs:
           restore-keys: stryker-incremental-${{ github.event.pull_request.number }}-
 
       - name: Run Stryker on the changed files
-        run: corepack npm run test:mutation -- --base origin/${{ github.base_ref }}
+        run: corepack npm run test:mutation -- --base "origin/$BASE_REF"
+        env:
+          BASE_REF: ${{ github.base_ref }}
 
       - name: Upload the HTML report
         if: always()

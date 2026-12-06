@@ -1,4 +1,5 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -9,6 +10,8 @@ import { MEASURED_RUN, type Optimisation } from "./runs.ts";
 
 const IMAGE = "bench-compare-simulation";
 const IMAGE_DIRECTORY = "test/benchmarks/compare/simulation";
+const IMAGE_CONTEXT_FILES = ["Dockerfile", "simulate.sh"];
+const CONTEXT_LABEL = "bench-compare.context";
 const STDERR = 2;
 const OUTPUT_TAIL_LINES = 12;
 const PROGRESS_STEPS = 10;
@@ -64,10 +67,32 @@ async function inPool<T, R>(items: T[], limit: number, each: (item: T) => Promis
   return results;
 }
 
-/** Builds the image if it has changed, and starts a container with the checkout mounted at the same path, for each process to run in. */
-export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; scratch: string; jobs: number }): Simulator {
+function contextHash(repoRoot: string): string {
+  const hash = createHash("sha256");
+  for (const file of IMAGE_CONTEXT_FILES) hash.update(readFileSync(path.join(repoRoot, IMAGE_DIRECTORY, file)));
+  return hash.digest("hex");
+}
+
+function builtFrom(): string | undefined {
+  const { status, stdout } = spawnSync("docker", ["image", "inspect", "--format", `{{ index .Config.Labels "${CONTEXT_LABEL}" }}`, IMAGE], {
+    encoding: "utf8"
+  });
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/** Builds the image unless one built from the same Dockerfile and script is already loaded, such as one CI restored from its cache. */
+export function buildImage(repoRoot: string): void {
+  const context = contextHash(repoRoot);
+  if (builtFrom() === context) return;
   console.error("Building the simulation image, which takes a few minutes the first time…");
-  execFileSync("docker", ["build", "--quiet", "--tag", IMAGE, path.join(repoRoot, IMAGE_DIRECTORY)], { stdio: ["ignore", "ignore", STDERR] });
+  execFileSync("docker", ["build", "--quiet", "--label", `${CONTEXT_LABEL}=${context}`, "--tag", IMAGE, path.join(repoRoot, IMAGE_DIRECTORY)], {
+    stdio: ["ignore", "ignore", STDERR]
+  });
+}
+
+/** Builds the image if needed, and starts a container with the checkout mounted at the same path, for each process to run in. */
+export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; scratch: string; jobs: number }): Simulator {
+  buildImage(repoRoot);
   const { uid, gid } = os.userInfo();
   const container = execFileSync(
     "docker",
