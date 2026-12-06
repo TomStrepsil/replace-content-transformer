@@ -86,6 +86,7 @@ e.g.
 - Follow the existing code style
 - Add tests for new functionality
 - Update documentation as needed
+- If you change dependencies or `overrides` in `package.json`, update all three lockfiles: `npm install` for `package-lock.json`, `bun install` for `bun.lock` (with the Bun version in [`.tool-versions`](../.tool-versions)) and `deno install --frozen=false` for `deno.lock`. CI installs each runtime from a frozen lockfile, so one that is out of date fails the build. Deno keeps the versions already in `deno.lock`, so after changing an override, check that its diff shows the new versions
 
 ### 3. Document your changes
 
