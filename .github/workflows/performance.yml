@@ -12,6 +12,8 @@ on:
         description: Wall clock budget for comparing the base against itself on Bun and Deno
         type: string
         default: 30m
+  schedule:
+    - cron: "17 7 * * *"
 permissions:
   contents: read
 
@@ -215,7 +217,7 @@ jobs:
 
   same-code:
     name: Bun and Deno, the base against itself
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
 
@@ -249,7 +251,7 @@ jobs:
           --markdown same-code/report.md
           --html same-code/report.html
         env:
-          BUDGET: ${{ inputs.budget }}
+          BUDGET: ${{ inputs.budget || '30m' }}
 
       - name: Count the false verdicts
         run: corepack npm run bench:gate -- same-code/report.json --same-code "same-code/$GITHUB_RUN_ID" --summary "$GITHUB_STEP_SUMMARY"
