@@ -103,8 +103,8 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   else {
     lines.push(
       accepted
-        ? `⚠️ ${blocking.length} regression(s), accepted by the \`performance-accepted\` label. The PR summary should say why. ${limit}:`
-        : `❌ ${blocking.length} regression(s). If the PR accepts them on purpose, add the \`performance-accepted\` label and say why in its summary. ${limit}:`,
+        ? `⚠️ ${blocking.length} regression(s), accepted at this commit by the Performance accepted workflow. The PR summary should say why. ${limit}:`
+        : `❌ ${blocking.length} regression(s). If the PR accepts them on purpose, say why in its summary, and a maintainer can accept them with \`gh workflow run performance-accepted.yml -f pr=<number>\`. ${limit}:`,
       "",
       ...blocking.map(lineFor)
     );
