@@ -155,7 +155,18 @@ jobs:
 
       - name: Replace the history on a rebuild
         if: needs.plan.outputs.rebuild == 'true'
-        run: rm -rf pages/history
+        run: |
+          lost=0
+          for marker in points/history/*.measure-failed.json; do
+            [ -e "$marker" ] || continue
+            sha=$(basename "$marker" .measure-failed.json)
+            if [ -e "pages/history/$sha.json" ]; then
+              echo "::error title=Rebuild not published::$sha has a point but failed to simulate on the rebuild"
+              lost=1
+            fi
+          done
+          if [ "$lost" = 1 ]; then exit 1; fi
+          rm -rf pages/history
 
       - name: Add the points and rebuild the page
         run: |
@@ -180,3 +191,25 @@ jobs:
           git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
         env:
           GH_TOKEN: ${{ github.token }}
+
+      - name: Upload the page
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: pages
+
+  deploy:
+    name: Deploy
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

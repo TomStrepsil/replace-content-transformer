@@ -24,9 +24,9 @@ The exports changed shape across three API eras, listed in [`subjects/eras.ts`](
 
 - **On a push to `main`**, it simulates each first-parent commit that has no point or marker yet, which after a merge is the merged commit, and the whole history the first time.
 - **On `workflow_dispatch`**, it does the same, with `retry_failed` also each commit whose simulation failed, or with `rebuild` every commit again, spread over `shards` runners. Points don't depend on the runner, so the shards need no overlap.
-- **Publishing** copies the new points onto `gh-pages`, rebuilds `index.html` from every point, and pushes. A commit that fails is recorded as failed, so a shard fails only when it crashes or times out. A rebuild publishes only when every shard ran to the end, replacing the history. A change to the page means rebuilding the page, never rewriting data.
+- **Publishing** copies the new points onto `gh-pages`, rebuilds `index.html` from every point, and pushes. A commit that fails is recorded as failed, so a shard fails only when it crashes or times out. A rebuild publishes only when every shard ran to the end and no commit with a point failed, replacing the history. A change to the page means rebuilding the page, never rewriting data.
 
-GitHub Pages has to be set to serve the `gh-pages` branch.
+GitHub Pages has to be set to deploy from GitHub Actions: the workflow deploys `gh-pages` itself, since a push with the workflow's token doesn't trigger a Pages build.
 
 ## The page
 
