@@ -1,0 +1,45 @@
+# Performance history
+
+A chart per public subject over every commit on `main` that changes the published package, on GitHub Pages, from the first commit on. Node only.
+
+## Points
+
+Each point is one commit's cost for each subject and scenario of the [public-API drivers](../subjects/api.ts), simulated on Node under valgrind with optimisation off, as `bench:compare` simulates one side ([How it works](../README.md#how-it-works)). That repeats exactly whatever machine runs it, so points from different runners, days and shards share one scale, with no anchor commit or calibration. The cost is in CodSpeed's own scaled units, so the page shows each series relative to a chosen commit, the latest release by default. That is a display choice, and changes nothing stored.
+
+Before simulating, each scenario's output is checked natively in the image, as `bench:compare` does. A scenario whose output is wrong at a commit, or that fails to load or simulate, gets no point, and the chart marks it, with the reason in its tooltip: before #93, for one, the Node transform split UTF-8 characters across 64 B and 1 KiB chunks. Each side is built with the commit's own dependencies and peer dependencies, at the versions its lockfile resolved, so an old commit runs with the `regex-partial-match` it shipped with. A dependency its lockfile doesn't resolve is installed at its declared range, and the log says so.
+
+A point is `history/<sha>.json` on the `gh-pages` branch: the commit, its API era and PR, the image's Node, valgrind, context hash and architecture, each result's simulated cycles and instructions, and each subject or scenario with no result, and why. A re-run replaces the commit's record, whichever kind it was, so a commit has one, and nothing needs pruning. A commit whose published package doesn't differ from its parent's, by [`published-package-integrity.sh`](../../../../.github/scripts/published-package-integrity.sh), gets a `<sha>.package-unchanged.json` marker instead, so release commits and docs-only merges are skipped and not checked again. One whose simulation fails gets `<sha>.measure-failed.json`, with the error, and a warning on the run, and isn't tried again until a rebuild or a run with `retry_failed`.
+
+## One image, one architecture
+
+Points come from the simulation image of [`simulation/Dockerfile`](../simulation/Dockerfile) on `ubuntu-24.04-arm`. x64 and arm64 run different machine code, so their costs don't share a scale. The image pins its base by digest, Node, valgrind, the libraries Node loads (held, so a build that would change them fails), and the V8 and valgrind flags in [`simulate.sh`](../simulation/simulate.sh). Each point records the hash of those two files, as the image is labelled with. When the hash on `main` differs from the points', the next run simulates every commit again, so the history reflects one image, never a mix. A change of image is still marked on every chart, should points from two ever sit together.
+
+## Eras
+
+The exports changed shape across three API eras, listed in [`subjects/eras.ts`](../subjects/eras.ts): replacement processors before v2, `SyncReplacementTransformEngine` and its async siblings in v2 and v3, and today's engines, which arrived (#120) before the byte adapters did (#90). The drivers route each era's exports onto the same subjects, chosen by what the commit exports, and in the gap between #120 and #90 run `ReplaceContentTransformer`, which still took strings, as the text transformer. A subject a commit can't express, such as a byte adapter before #90, leaves a gap in its chart. Each commit's era is decided by the engine its source declares, as the drivers decide it, so the break is marked at the commit that changed the exports, not at the release after it.
+
+## Workflow
+
+[`performance-history.yml`](../../../../.github/workflows/performance-history.yml):
+
+- **On a push to `main`**, it simulates each first-parent commit that has no point or marker yet, which after a merge is the merged commit, and the whole history the first time.
+- **On `workflow_dispatch`**, it does the same, with `retry_failed` also each commit whose simulation failed, or with `rebuild` every commit again, spread over `shards` runners. Points don't depend on the runner, so the shards need no overlap.
+- **Publishing** copies the new points onto `gh-pages`, rebuilds `index.html` from every point, and pushes. A commit that fails is recorded as failed, so a shard fails only when it crashes or times out. A rebuild publishes only when every shard ran to the end, replacing the history. A change to the page means rebuilding the page, never rewriting data.
+
+GitHub Pages has to be set to serve the `gh-pages` branch.
+
+## The page
+
+A chart per subject, grouped by adapter, with a scenario (chunk size) filter and a choice of release to show each series relative to. Tooltips give the commit, its version, API era and PR, and the simulated cycles and instructions. Red lines mark where the API era changes, an expected break, and dashed lines a change of image. Clicking a point opens its commit, and shift-clicking its PR.
+
+## Running it locally
+
+```bash
+npm run bench:history -w test/benchmarks -- measure --out pages <sha>...
+```
+
+```bash
+npm run bench:history -w test/benchmarks -- page --pages pages
+```
+
+`measure` writes points under `pages/history/`, and `page` writes `pages/index.html` from every point there. Only CI writes to `gh-pages`. Before the backfill, simulate one commit on `ubuntu-24.04-arm` and on an arm64 machine elsewhere, and compare: V8 picks instructions by the CPU features it finds, so different arm64 machines may differ, and only if they agree can a local run preview the history.

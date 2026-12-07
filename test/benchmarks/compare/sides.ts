@@ -28,15 +28,18 @@ export interface SideSources {
   head?: string;
   /** Where the builds go: under the benchmark workspace, so that they resolve its dependencies. */
   outDir: string;
+  /** Installs each commit side's own dependencies and peer dependencies, at the versions its lockfile resolved, instead of this checkout's. */
+  ownDependencies?: boolean;
 }
 
 const TOOLING = "test";
 const SUBJECTS_MODULE = "test/benchmarks/compare/subjects/index.js";
 const SKIPPED_TOOLING = new Set(["node_modules", "build", "results"]);
+const GIT_BUFFER = 1 << 30;
 
 function extractSource(repoRoot: string, revision: string, into: string): void {
   mkdirSync(into, { recursive: true });
-  const archive = execFileSync("git", ["archive", revision, "src"], { cwd: repoRoot, maxBuffer: 1 << 30 });
+  const archive = execFileSync("git", ["archive", revision, "src"], { cwd: repoRoot, maxBuffer: GIT_BUFFER });
   execFileSync("tar", ["-x", "-C", into], { input: archive });
 }
 
@@ -73,6 +76,41 @@ export function copyDependencies(repoRoot: string, into: string): void {
   dependenciesOf(repoRoot, ROOT_RUNTIME_DEPENDENCY_FIELDS).forEach(copy);
 }
 
+/** A file at `revision`, or undefined when the revision doesn't have it. */
+function show(repoRoot: string, revision: string, file: string): string | undefined {
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", maxBuffer: GIT_BUFFER });
+  if (!git("ls-tree", "--name-only", revision, "--", file).trim()) return undefined;
+  return git("show", `${revision}:${file}`);
+}
+
+type Lockfile = { packages?: Record<string, { version?: string }>; dependencies?: Record<string, { version?: string }> };
+
+/** The version a lockfile resolved `name` to: `packages` in lockfile versions 2 and 3, `dependencies` in 1. */
+export function lockedVersion(lock: Lockfile | undefined, name: string): string | undefined {
+  return lock?.packages?.[`node_modules/${name}`]?.version ?? lock?.dependencies?.[name]?.version;
+}
+
+/** A commit's own dependencies and peer dependencies, at the versions its lockfile resolved, installed into `into`. */
+function installDependencies(repoRoot: string, revision: string, staged: string, into: string): void {
+  const manifest = JSON.parse(show(repoRoot, revision, "package.json") ?? "{}");
+  const lockText = show(repoRoot, revision, "package-lock.json");
+  const lock: Lockfile | undefined = lockText ? JSON.parse(lockText) : undefined;
+  const declared: Record<string, string> = { ...manifest.peerDependencies, ...manifest.dependencies };
+  const specs = Object.entries(declared).map(([name, range]) => {
+    const locked = lockedVersion(lock, name);
+    if (!locked) process.stderr.write(`${revision.slice(0, 10)}'s lockfile doesn't resolve ${name}, so installing ${range}\n`);
+    return `${name}@${locked ?? range}`;
+  });
+  if (specs.length === 0) return;
+  const prefix = path.join(staged, "dependencies");
+  mkdirSync(prefix, { recursive: true });
+  writeFileSync(path.join(prefix, "package.json"), "{}");
+  execFileSync("npm", ["install", "--no-save", "--no-package-lock", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", prefix, ...specs], {
+    stdio: "ignore"
+  });
+  cpSync(path.join(prefix, "node_modules"), path.join(into, "node_modules"), { recursive: true });
+}
+
 function compile(staged: string, outDir: string): void {
   const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
   const tsconfig = path.join(staged, "tsconfig.json");
@@ -103,7 +141,7 @@ function compile(staged: string, outDir: string): void {
   }
 }
 
-export function buildSides({ repoRoot, base, head, outDir }: SideSources): Sides {
+export function buildSides({ repoRoot, base, head, outDir, ownDependencies = false }: SideSources): Sides {
   const staging = mkdtempSync(path.join(os.tmpdir(), "bench-compare-"));
   const remove = () => {
     rmSync(outDir, { recursive: true, force: true });
@@ -121,7 +159,8 @@ export function buildSides({ repoRoot, base, head, outDir }: SideSources): Sides
       else copySource(repoRoot, staged(side));
       copyTooling(repoRoot, staged(side));
       compile(staged(side), built(side));
-      copyDependencies(repoRoot, built(side));
+      if (revision && ownDependencies) installDependencies(repoRoot, revision, staged(side), built(side));
+      else copyDependencies(repoRoot, built(side));
     }
     cpSync(built("a"), built("aPrime"), { recursive: true });
   } catch (error) {

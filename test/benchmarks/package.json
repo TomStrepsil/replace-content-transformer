@@ -42,7 +42,9 @@
     "prebench:compare": "npm run build:compare --silent",
     "bench:compare": "node build/test/benchmarks/compare/cli.js",
     "prebench:gate": "npm run build:compare --silent",
-    "bench:gate": "node build/test/benchmarks/compare/gate-cli.js"
+    "bench:gate": "node build/test/benchmarks/compare/gate-cli.js",
+    "prebench:history": "npm run build:compare --silent",
+    "bench:history": "node build/test/benchmarks/compare/history/cli.js"
   },
   "devDependencies": {
     "@codspeed/core": "6.1.1",

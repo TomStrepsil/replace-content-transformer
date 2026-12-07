@@ -1,0 +1,182 @@
+name: Performance history
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: Simulate every commit again
+        type: boolean
+        default: false
+      retry_failed:
+        description: Simulate again each commit whose simulation failed
+        type: boolean
+        default: false
+      shards:
+        description: Runners to spread the commits over
+        type: number
+        default: 8
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-history
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      rebuild: ${{ steps.plan.outputs.rebuild }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Checkout gh-pages
+        run: |
+          if git fetch origin gh-pages; then
+            git worktree add pages origin/gh-pages
+          else
+            mkdir -p pages
+          fi
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+
+      - name: Plan the commits to simulate
+        id: plan
+        run: |
+          flags=()
+          if [ "$REBUILD" = true ]; then flags+=(--rebuild); fi
+          if [ "$RETRY_FAILED" = true ]; then flags+=(--retry-failed); fi
+          plan=$(corepack npm run -s bench:history -w test/benchmarks -- plan --pages pages --shards "$SHARDS" --ref origin/main "${flags[@]}")
+          echo "rebuild=$(jq -r .rebuild <<< "$plan")" >> "$GITHUB_OUTPUT"
+          echo "matrix=$(jq -c '{ include: .include }' <<< "$plan")" >> "$GITHUB_OUTPUT"
+        env:
+          REBUILD: ${{ inputs.rebuild || false }}
+          RETRY_FAILED: ${{ inputs.retry_failed || false }}
+          SHARDS: ${{ inputs.shards || 8 }}
+
+  measure:
+    name: Simulate (shard ${{ matrix.shard }})
+    needs: plan
+    if: fromJSON(needs.plan.outputs.matrix).include[0] != null
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+
+      - name: Restore the simulation image
+        id: image
+        uses: actions/cache/restore@v6
+        with:
+          path: simulation-image.tar
+          key: simulation-image-${{ runner.arch }}-${{ hashFiles('test/benchmarks/compare/simulation/Dockerfile', 'test/benchmarks/compare/simulation/simulate.sh') }}
+
+      - name: Load the simulation image
+        if: steps.image.outputs.cache-hit == 'true'
+        run: docker load --input simulation-image.tar
+
+      - name: Simulate each commit
+        run: |
+          read -ra commits <<< "$COMMITS"
+          corepack npm run bench:history -w test/benchmarks -- measure --out points "${commits[@]}"
+          for marker in points/history/*.measure-failed.json; do
+            if [ -e "$marker" ]; then
+              echo "::warning title=No point::$(basename "$marker" .measure-failed.json) failed to simulate, so has no point; the log says why"
+            fi
+          done
+        env:
+          COMMITS: ${{ matrix.commits }}
+
+      - name: Upload the points
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: points-${{ matrix.shard }}
+          path: points
+          if-no-files-found: ignore
+          overwrite: true
+
+  publish:
+    name: Publish
+    needs: [plan, measure]
+    if: >-
+      always() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.matrix).include[0] != null
+      && (needs.plan.outputs.rebuild != 'true' || needs.measure.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: ./.github/actions/setup-node
+
+      - name: Checkout gh-pages, or start it
+        run: |
+          if git fetch origin gh-pages; then
+            git worktree add -B gh-pages pages origin/gh-pages
+          else
+            git worktree add --orphan -b gh-pages pages
+          fi
+
+      - name: Download the points
+        uses: actions/download-artifact@v8
+        with:
+          pattern: points-*
+          merge-multiple: true
+          path: points
+
+      - name: Replace the history on a rebuild
+        if: needs.plan.outputs.rebuild == 'true'
+        run: rm -rf pages/history
+
+      - name: Add the points and rebuild the page
+        run: |
+          mkdir -p pages/history
+          if [ -d points/history ]; then
+            for file in points/history/*; do
+              sha=$(basename "$file")
+              rm -f "pages/history/${sha%%.*}".*
+            done
+            cp -R points/history/. pages/history/
+          fi
+          corepack npm run bench:history -w test/benchmarks -- page --pages pages --ref origin/main
+
+      - name: Push gh-pages
+        working-directory: pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "Performance history at $GITHUB_SHA"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}

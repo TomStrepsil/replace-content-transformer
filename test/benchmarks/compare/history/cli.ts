@@ -1,0 +1,132 @@
+/**
+ * `npm run bench:history -w test/benchmarks -- plan --pages <gh-pages checkout> [--rebuild] [--retry-failed] [--shards <n>] [--ref <ref>]`
+ * `npm run bench:history -w test/benchmarks -- measure --out <directory> [--jobs <n>] <sha>...`
+ * `npm run bench:history -w test/benchmarks -- page --pages <gh-pages checkout> [--ref <ref>]`
+ *
+ * Plans, measures and publishes the performance history. See `README.md` here.
+ */
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { subjects as headSubjects } from "../subjects/index.ts";
+import { contextHash, dockerCpus } from "../simulation/simulator.ts";
+import { changesThePackage, commitOf, firstParentCommits, fullSha, releasesOf, shardsOf } from "./commits.ts";
+import { pageOf } from "./page.ts";
+import { POINT_SCHEMA_VERSION, type Point } from "./point.ts";
+import { simulateCommit } from "./simulate-commit.ts";
+
+const SUITE = "api";
+const HISTORY = "history";
+const POINT = ".json";
+const UNCHANGED_MARKER = ".package-unchanged.json";
+const FAILED_MARKER = ".measure-failed.json";
+const MARKERS = [UNCHANGED_MARKER, FAILED_MARKER];
+const RECORDS = [POINT, ...MARKERS];
+
+const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
+const invokedFrom = process.env.INIT_CWD ?? process.cwd();
+const [command, ...rest] = process.argv.slice(2);
+const { values, positionals } = parseArgs({
+  args: rest,
+  allowPositionals: true,
+  options: {
+    pages: { type: "string" },
+    rebuild: { type: "boolean", default: false },
+    "retry-failed": { type: "boolean", default: false },
+    shards: { type: "string", default: "8" },
+    ref: { type: "string", default: "origin/main" },
+    out: { type: "string" },
+    jobs: { type: "string" }
+  }
+});
+const fromInvocation = (file: string) => path.resolve(invokedFrom, file);
+
+function requireOption(name: "pages" | "out"): string {
+  const value = values[name];
+  if (!value) throw new Error(`${command} needs --${name}`);
+  return value;
+}
+
+/** The package's repository on the web, from its `package.json`, for the page's links to commits and PRs. */
+function repositoryUrl(): string {
+  const { repository } = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
+  return (typeof repository === "string" ? repository : repository.url).replace(/^git\+/, "").replace(/\.git$/, "");
+}
+
+function pointsIn(history: string): Point[] {
+  if (!existsSync(history)) return [];
+  return readdirSync(history)
+    .filter((file) => file.endsWith(POINT) && !MARKERS.some((marker) => file.endsWith(marker)))
+    .map((file) => JSON.parse(readFileSync(path.join(history, file), "utf8")) as Point);
+}
+
+function recorded(history: string, sha: string): boolean {
+  const kept = values["retry-failed"] ? RECORDS.filter((suffix) => suffix !== FAILED_MARKER) : RECORDS;
+  return kept.some((suffix) => existsSync(path.join(history, `${sha}${suffix}`)));
+}
+
+/** Writes a commit's record, replacing any other it had, so a commit has one. */
+function record(history: string, sha: string, suffix: string, content: unknown): void {
+  for (const other of RECORDS) rmSync(path.join(history, `${sha}${other}`), { force: true });
+  writeFileSync(path.join(history, `${sha}${suffix}`), JSON.stringify(content, null, 2));
+}
+
+function plan(): void {
+  const history = path.join(fromInvocation(requireOption("pages")), HISTORY);
+  const context = contextHash(repoRoot);
+  const stale = pointsIn(history).some(({ image }) => image.context !== context);
+  const rebuild = values.rebuild || stale;
+  const commits = firstParentCommits(repoRoot, values.ref).filter((sha) => rebuild || !recorded(history, sha));
+  const include = shardsOf(commits, Number(values.shards)).map((shard, index) => ({ shard: index, commits: shard.join(" ") }));
+  console.log(JSON.stringify({ rebuild, include }));
+}
+
+/** Records each commit as a point or a marker. A commit that fails is recorded as failed, so only a crash stops the run. */
+async function measure(revisions: string[], out: string): Promise<void> {
+  const history = path.join(out, HISTORY);
+  mkdirSync(history, { recursive: true });
+  const jobs = values.jobs ? Number(values.jobs) : (dockerCpus() ?? 1);
+  const subjectIds = (await headSubjects()).subjects.filter(({ suite }) => suite === SUITE).map(({ id }) => id);
+  for (const sha of revisions.map((revision) => fullSha(repoRoot, revision))) {
+    try {
+      const commit = commitOf(repoRoot, sha);
+      if (!changesThePackage(repoRoot, commit)) {
+        record(history, sha, UNCHANGED_MARKER, { sha, parent: commit.parent });
+        console.error(`${sha.slice(0, 10)}: the published package is unchanged, so no point`);
+        continue;
+      }
+      console.error(`${sha.slice(0, 10)} (v${commit.version}, ${commit.era} API): simulating ${subjectIds.length} subject(s)`);
+      const { image, machine, results, gaps } = await simulateCommit({ repoRoot, sha, subjectIds, jobs });
+      for (const { subject, scenario, detail } of gaps.filter(({ reason }) => reason === "invalid")) {
+        console.error(`${sha.slice(0, 10)}: no point for ${subject}${scenario ? `, ${scenario}` : ""}: ${detail ?? "its output was wrong"}`);
+      }
+      const point: Point = { schemaVersion: POINT_SCHEMA_VERSION, commit, image, machine, measuredAt: new Date().toISOString(), results, gaps };
+      record(history, sha, POINT, point);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      record(history, sha, FAILED_MARKER, { sha, error: message });
+      console.error(`${sha.slice(0, 10)}: failed, so marked and skipped until a rebuild or a retry of failed commits: ${message}`);
+    }
+  }
+}
+
+function page(): void {
+  const pages = fromInvocation(requireOption("pages"));
+  const html = pageOf(pointsIn(path.join(pages, HISTORY)), { releases: releasesOf(repoRoot, values.ref), repository: repositoryUrl() });
+  writeFileSync(path.join(pages, "index.html"), html);
+}
+
+switch (command) {
+  case "plan":
+    plan();
+    break;
+  case "measure":
+    await measure(positionals, fromInvocation(requireOption("out")));
+    break;
+  case "page":
+    page();
+    break;
+  default:
+    throw new Error(`${command ?? "no command"} isn't one of plan, measure or page`);
+}
