@@ -16,21 +16,21 @@
     "context": "1911f2f5a62ef658cd6f942faa6e7bc7d3400326b1ed70f4bfc4ed344793e64a",
     "arch": "arm64"
   },
-  "harness": "3850ed7467b7cb56872a9424ee48ccd6e4a602de1469497ca6fd19c7e0ce6d40",
+  "harness": "9807364ccdbab99037f950ac6d5dbc18779afcf8c3f72ffb013968b00bf973d0",
   "machine": {
     "cpu": "unknown",
     "cores": 4,
     "arch": "arm64",
     "platform": "linux"
   },
-  "measuredAt": "2026-12-08T12:35:44.629Z",
+  "measuredAt": "2026-12-08T14:47:41.177Z",
   "results": [
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 13199435109,
-      "instructions": 52924597
+      "cycles": 13199461711,
+      "instructions": 52924727
     },
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
@@ -50,43 +50,43 @@
       "subject": "api/string-anchor/web-text-transformer/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 244619364,
-      "instructions": 1071971
+      "cycles": 244627516,
+      "instructions": 1072011
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 13050537687,
-      "instructions": 52377644
+      "cycles": 13048506879,
+      "instructions": 52366511
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "1 KiB chunks",
       "shortStream": false,
-      "cycles": 4699220847,
-      "instructions": 18706927
+      "cycles": 4699268140,
+      "instructions": 18707178
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 4112214093,
-      "instructions": 16279427
+      "cycles": 4112246015,
+      "instructions": 16279569
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 246848813,
-      "instructions": 1081279
+      "cycles": 246843957,
+      "instructions": 1081255
     },
     {
       "subject": "api/string-anchor/node-transform/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 3259535080,
-      "instructions": 13823701
+      "cycles": 3259647316,
+      "instructions": 13824192
     },
     {
       "subject": "api/string-anchor/node-transform/serial",
@@ -179,25 +179,25 @@
       "subject": "api/string-anchor/node-transform/serial",
       "scenario": "64 B chunks",
       "reason": "invalid",
-      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 64 B chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/string-anchor/node-transform/serial",
       "scenario": "1 KiB chunks",
       "reason": "invalid",
-      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 1 KiB chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/regex/node-transform/serial",
       "scenario": "64 B chunks",
       "reason": "invalid",
-      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 64 B chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/regex/node-transform/serial",
       "scenario": "1 KiB chunks",
       "reason": "invalid",
-      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 1 KiB chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/balanced-pair/node-transform/serial",

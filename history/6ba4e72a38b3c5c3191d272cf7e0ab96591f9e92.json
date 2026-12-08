@@ -16,21 +16,21 @@
     "context": "1911f2f5a62ef658cd6f942faa6e7bc7d3400326b1ed70f4bfc4ed344793e64a",
     "arch": "arm64"
   },
-  "harness": "3850ed7467b7cb56872a9424ee48ccd6e4a602de1469497ca6fd19c7e0ce6d40",
+  "harness": "9807364ccdbab99037f950ac6d5dbc18779afcf8c3f72ffb013968b00bf973d0",
   "machine": {
     "cpu": "unknown",
     "cores": 4,
     "arch": "arm64",
     "platform": "linux"
   },
-  "measuredAt": "2026-12-08T12:37:35.775Z",
+  "measuredAt": "2026-12-08T14:50:44.704Z",
   "results": [
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 13027692719,
-      "instructions": 52114230
+      "cycles": 13027698187,
+      "instructions": 52114256
     },
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
@@ -57,8 +57,8 @@
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 13425132496,
-      "instructions": 53892724
+      "cycles": 13425135230,
+      "instructions": 53892737
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
@@ -113,8 +113,8 @@
       "subject": "api/string-anchor/node-transform/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 3174367781,
-      "instructions": 13351399
+      "cycles": 3174336350,
+      "instructions": 13351261
     },
     {
       "subject": "api/string-anchor/node-transform/serial",
@@ -127,8 +127,8 @@
       "subject": "api/regex/node-transform/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 3470163015,
-      "instructions": 14668136
+      "cycles": 3470059135,
+      "instructions": 14667714
     },
     {
       "subject": "api/regex/node-transform/serial",
@@ -141,8 +141,8 @@
       "subject": "api/balanced-pair/node-transform/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 3771146507,
-      "instructions": 15692550
+      "cycles": 3771221816,
+      "instructions": 15692866
     },
     {
       "subject": "api/balanced-pair/node-transform/serial",
@@ -155,22 +155,22 @@
       "subject": "api/string-anchor/web-text-transformer/lookahead",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 23349415950,
-      "instructions": 96368645
+      "cycles": 23349635251,
+      "instructions": 96369856
     },
     {
       "subject": "api/string-anchor/web-text-transformer/lookahead",
       "scenario": "1 KiB chunks",
       "shortStream": false,
-      "cycles": 13394493307,
-      "instructions": 55913759
+      "cycles": 13394631743,
+      "instructions": 55914368
     },
     {
       "subject": "api/string-anchor/web-text-transformer/lookahead",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 12770511711,
-      "instructions": 53369055
+      "cycles": 12770446502,
+      "instructions": 53368914
     },
     {
       "subject": "api/string-anchor/web-text-transformer/lookahead",
@@ -183,8 +183,8 @@
       "subject": "api/string-anchor/node-transform/lookahead",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 8749679751,
-      "instructions": 37852569
+      "cycles": 8749570691,
+      "instructions": 37852227
     },
     {
       "subject": "api/string-anchor/node-transform/lookahead",
@@ -259,37 +259,37 @@
       "subject": "api/string-anchor/node-transform/serial",
       "scenario": "64 B chunks",
       "reason": "invalid",
-      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 64 B chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/string-anchor/node-transform/serial",
       "scenario": "1 KiB chunks",
       "reason": "invalid",
-      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 1 KiB chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/regex/node-transform/serial",
       "scenario": "64 B chunks",
       "reason": "invalid",
-      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 64 B chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/regex/node-transform/serial",
       "scenario": "1 KiB chunks",
       "reason": "invalid",
-      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 1 KiB chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/balanced-pair/node-transform/serial",
       "scenario": "64 B chunks",
       "reason": "invalid",
-      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 64 B chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/balanced-pair/node-transform/serial",
       "scenario": "1 KiB chunks",
       "reason": "invalid",
-      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 1 KiB chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/string-anchor/web-transformer/lookahead",
@@ -315,13 +315,13 @@
       "subject": "api/string-anchor/node-transform/lookahead",
       "scenario": "64 B chunks",
       "reason": "invalid",
-      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 64 B chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     },
     {
       "subject": "api/string-anchor/node-transform/lookahead",
       "scenario": "1 KiB chunks",
       "reason": "invalid",
-      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+      "detail": "on the base: 1 KiB chunks: the timed run's output differs from the input with every {{name}} replaced by \"Ada\""
     }
   ]
 }
