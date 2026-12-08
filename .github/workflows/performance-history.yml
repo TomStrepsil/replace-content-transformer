@@ -77,6 +77,9 @@ jobs:
     if: fromJSON(needs.plan.outputs.matrix).include[0] != null
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
+    permissions:
+      contents: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -105,14 +108,17 @@ jobs:
       - name: Simulate each commit
         run: |
           read -ra commits <<< "$COMMITS"
-          corepack npm run bench:history -w test/benchmarks -- measure --out points "${commits[@]}"
+          status=0
+          corepack npm run bench:history -w test/benchmarks -- measure --out points "${commits[@]}" || status=$?
           for marker in points/history/*.measure-failed.json; do
             if [ -e "$marker" ]; then
               echo "::warning title=No point::$(basename "$marker" .measure-failed.json) failed to simulate, so has no point; the log says why"
             fi
           done
+          exit "$status"
         env:
           COMMITS: ${{ matrix.commits }}
+          GH_TOKEN: ${{ github.token }}
 
       - name: Upload the points
         if: always()

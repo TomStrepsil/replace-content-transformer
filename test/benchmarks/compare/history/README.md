@@ -8,7 +8,7 @@ Each point is one commit's cost for each subject and scenario of the [public-API
 
 Before simulating, each scenario's output is checked natively in the image, as `bench:compare` does. A scenario whose output is wrong at a commit, or that fails to load, gets no point, and the chart marks it, with the reason in its tooltip: before #93, for one, the Node transform split UTF-8 characters across 64 B and 1 KiB chunks. Each side is built with the commit's own dependencies and peer dependencies, at the versions its lockfile resolved, so an old commit runs with the `regex-partial-match` it shipped with. A dependency its lockfile doesn't resolve is installed at its declared range, and the log says so.
 
-A point is `history/<sha>.json` on the `gh-pages` branch: the commit, its API era and PR, the image's Node, valgrind, context hash and architecture, each result's simulated cycles and instructions, and each subject or scenario with no result, and why. A re-run replaces the commit's record, whichever kind it was, so a commit has one, and nothing needs pruning. A commit whose published package doesn't differ from its parent's, by [`published-package-integrity.sh`](../../../../.github/scripts/published-package-integrity.sh), gets a `<sha>.package-unchanged.json` marker instead, so release commits and docs-only merges are skipped and not checked again. One whose simulation fails, in any scenario, gets `<sha>.measure-failed.json`, with the error, and a warning on the run, and isn't tried again until a rebuild or a run with `retry_failed`.
+A point is `history/<sha>.json` on the `gh-pages` branch: the commit, its API era, the PR that merged it, the image's Node, valgrind, context hash and architecture, each result's simulated cycles and instructions, and each subject or scenario with no result, and why. A re-run replaces the commit's record, whichever kind it was, so a commit has one, and nothing needs pruning. A commit whose published package doesn't differ from its parent's, by [`published-package-integrity.sh`](../../../../.github/scripts/published-package-integrity.sh), gets a `<sha>.package-unchanged.json` marker instead, so release commits and docs-only merges are skipped and not checked again. One whose simulation fails, in any scenario, gets `<sha>.measure-failed.json`, with the error, its place in the history, subject and PR, and a warning on the run, and isn't tried again until a rebuild or a run with `retry_failed`. The PR is looked up on GitHub before a commit is simulated, as the PR whose merge commit it is, so it doesn't depend on the commit message. That uses `GH_TOKEN` or `GITHUB_TOKEN` if set, and GitHub's unauthenticated rate limit otherwise. A lookup is tried again after a network or server error; one that still fails leaves the commit with no record, to be tried on the next run, and fails the run, so a rebuild without it isn't published. Building the page reads only the records, with no lookups.
 
 ## One image, one architecture
 
@@ -32,7 +32,13 @@ GitHub Pages has to be set to deploy from GitHub Actions: the workflow deploys `
 
 ## The page
 
-A chart per subject, grouped by adapter, with a scenario (chunk size) filter and a choice of release to show each series relative to. Tooltips give the commit, its version, API era and PR, and the simulated cycles and instructions. Red lines mark where the API era changes, an expected break, and dashed lines a change of image. Clicking a point opens its commit, and shift-clicking its PR.
+A scenario (chunk size) filter applies to every view:
+
+- **How much each commit changed the cost**: a column per point, against the point before it, over the scenarios with a result at both. The dot is the median scenario's change, and a line spans the lowest to the highest, on an axis that is logarithmic either side of zero. A point in a new image isn't compared.
+- **Cost of each subject over time**: a chart per subject, grouped by adapter, a line per scenario relative to a chosen release.
+- **Every commit measured**: a table, newest first, with each point's median, lowest and highest change and the scenario that moved most, and a row for each commit whose simulation failed, with its error.
+
+Shaded bands mark the API eras, where a break is expected, and dashed lines a change of image, labelled with its Node and valgrind. Tooltips give the commit, its version, API era and PR. Clicking a point opens its commit, and shift-clicking its PR.
 
 ## Running it locally
 

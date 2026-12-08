@@ -5,10 +5,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import type { EraName } from "../subjects/eras.ts";
-import { eraOfCommit, shardsOf } from "./commits.ts";
+import { eraOfCommit, failureOf, mergingPr, shardsOf } from "./commits.ts";
 import { harnessFiles, measurementPackages } from "./harness.ts";
-import { chartsOf, markersOf, pageOf, releasePoints } from "./page.ts";
-import { POINT_SCHEMA_VERSION, withPr, type Image, type Point, type PointResult } from "./point.ts";
+import { changesOf, chartsOf, markersOf, pageOf, releasePoints } from "./page.ts";
+import { POINT_SCHEMA_VERSION, type Image, type Point, type PointResult } from "./point.ts";
 
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
 const WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS = 60_000;
@@ -27,11 +27,11 @@ const result = (subject: string, scenario = "64 B chunks", cycles = 100): PointR
 function point(
   sha: string,
   position: number,
-  { era = "v4" as EraName, results = [] as PointResult[], gaps = [] as Point["gaps"], context = image.context, subject = "[1] Change (#7)" } = {}
+  { era = "v4" as EraName, results = [] as PointResult[], gaps = [] as Point["gaps"], context = image.context, subject = "[1] Change (#7)", pr = 7 } = {}
 ): Point {
   return {
     schemaVersion: POINT_SCHEMA_VERSION,
-    commit: withPr({ sha, parent: `${sha}-parent`, position, date: "2026-01-01T00:00:00Z", subject, version: "4.0.0", era }),
+    commit: { sha, parent: `${sha}-parent`, position, date: "2026-01-01T00:00:00Z", subject, version: "4.0.0", era, pr },
     image: { ...image, context },
     harness: "fedcba9876543210",
     machine,
@@ -84,6 +84,31 @@ describe("eraOfCommit", () => {
   });
 });
 
+describe("failureOf", () => {
+  let repo: string;
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false", ...args], {
+      cwd: repo,
+      encoding: "utf8"
+    }).trim();
+
+  beforeEach(() => {
+    repo = mkdtempSync(path.join(os.tmpdir(), "history-failure-"));
+    git("init", "--quiet");
+  });
+  afterEach(() => {
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  it("places a failed commit in the first-parent history, with its subject, PR and error", () => {
+    git("commit", "--quiet", "--allow-empty", "--message", "Initial commit");
+    git("commit", "--quiet", "--allow-empty", "--message", "[12] Change");
+    const sha = git("rev-parse", "HEAD");
+
+    expect(failureOf(repo, sha, "simulating failed", 34)).toEqual({ sha, position: 2, subject: "[12] Change", pr: 34, error: "simulating failed" });
+  });
+});
+
 describe("harnessFiles", () => {
   it(
     "covers the API drivers and the workers that run them, but not the package they measure",
@@ -105,9 +130,15 @@ describe("measurementPackages", () => {
   });
 });
 
-describe("withPr", () => {
-  it("reads the PR number from the commit's subject", () => {
-    expect(point("a", 1, { subject: "[138] Held text (#160)" }).commit.pr).toBe(160);
+describe("mergingPr", () => {
+  const pull = (number: number, merge_commit_sha: string | null, merged_at: string | null = "2026-01-01T00:00:00Z") => ({ number, merge_commit_sha, merged_at });
+
+  it("is the merged PR whose merge commit is the commit, not one that only contains it", () => {
+    expect(mergingPr("abc", [pull(3, "def"), pull(4, "abc")])).toBe(4);
+  });
+
+  it("is undefined when no merged PR has the commit as its merge commit", () => {
+    expect(mergingPr("abc", [pull(5, "abc", null), pull(6, "def")])).toBeUndefined();
   });
 });
 
@@ -142,6 +173,28 @@ describe("chartsOf", () => {
   });
 });
 
+describe("changesOf", () => {
+  const subject = "api/regex/node-transform/serial";
+
+  it("gives each scenario's change from the point before, over the scenarios with a result at both", () => {
+    const points = [
+      point("a", 1, { results: [result(subject, "64 B chunks", 100), result(subject, "short stream", 100)] }),
+      point("b", 2, { results: [result(subject, "64 B chunks", 125), result(subject, "1 KiB chunks", 100)] })
+    ];
+
+    expect(changesOf(points)[1]).toMatchObject({ sha: "b", since: "a", changes: [{ subject, scenario: "64 B chunks", change: 0.25 }] });
+  });
+
+  it("compares neither the first point nor the first in a new simulation image", () => {
+    const points = [point("a", 1, { results: [result(subject)] }), point("b", 2, { results: [result(subject)], context: "fedcba9876543210" })];
+
+    expect(changesOf(points).map(({ uncompared, changes }) => ({ uncompared, changes }))).toEqual([
+      { uncompared: "first", changes: [] },
+      { uncompared: "image", changes: [] }
+    ]);
+  });
+});
+
 describe("releasePoints", () => {
   it("puts each release at the last point at or before it", () => {
     const points = [point("a", 1), point("b", 5)];
@@ -155,7 +208,7 @@ describe("releasePoints", () => {
 
 describe("pageOf", () => {
   it("embeds the data without a closing tag breaking out of its script", () => {
-    const html = pageOf([point("a", 1, { subject: "[1] </script> (#2)" })], { releases: [], repository: "https://example.test" });
+    const html = pageOf([point("a", 1, { subject: "[1] </script> (#2)" })], { failures: [], releases: [], repository: "https://example.test" });
 
     expect(html.match(/<\/script>/g)).toHaveLength(2);
   });

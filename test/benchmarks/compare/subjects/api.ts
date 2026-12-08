@@ -330,7 +330,7 @@ function scenario(
     async check() {
       const timedOutput = new HeldCounter();
       await adapter.run(engine.create(strategy.create, timed), chunks, (chunk) => timedOutput.emitted(chunk));
-      if (timedOutput.output() !== expected) throw new Error(`${name}: the timed run's output isn't the document with every {{name}} replaced`);
+      if (timedOutput.output() !== expected) throw new Error(`${name}: the timed run's output differs from the input with every {{name}} replaced by "${REPLACEMENT}"`);
 
       const counter = new HeldCounter();
       const searchStrategy = strategy.create();
@@ -341,7 +341,7 @@ function scenario(
         }
       };
       await adapter.count(engine.create(() => searchStrategy, counting), chunks, counter);
-      if (counter.output() !== expected) throw new Error(`${name}: the counting run's output isn't the document with every {{name}} replaced`);
+      if (counter.output() !== expected) throw new Error(`${name}: the counting run's output differs from the input with every {{name}} replaced by "${REPLACEMENT}"`);
       return counter.counts();
     }
   };
