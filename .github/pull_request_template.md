@@ -29,3 +29,4 @@ resolves #_ISSUE_ID_
 - [ ] I have performed a self-review of my own code
 - [ ] I have added tests that prove my fix is effective or that my feature works
 - [ ] New and existing unit tests pass locally with my changes
+- [ ] For a strategy, engine, adapter or buffering change: I have pasted the `npm run bench:compare` summary under Performance, run `npm run test:fuzz`, and killed or listed as equivalent the mutants `npm run test:mutation` left in the changed code (see [Verifying](../docs/CONTRIBUTING.md#-verifying-strategy-engine-adapter-and-buffering-changes))
