@@ -27,6 +27,8 @@ export interface Simulator {
   /** Node's version in the image. */
   version: string;
   valgrind: string;
+  /** The hash of the files the image is built from, which pin everything in it that a cost depends on. */
+  context: string;
   jobs: number;
   /** Runs the measuring worker without measuring, natively in the image, to pair, check and count the scenarios of each side. */
   check(plan: WorkerPlan): WorkerResult;
@@ -67,7 +69,8 @@ async function inPool<T, R>(items: T[], limit: number, each: (item: T) => Promis
   return results;
 }
 
-function contextHash(repoRoot: string): string {
+/** The hash of the files the simulation image is built from: two images with the same hash give the same costs. */
+export function contextHash(repoRoot: string): string {
   const hash = createHash("sha256");
   for (const file of IMAGE_CONTEXT_FILES) hash.update(readFileSync(path.join(repoRoot, IMAGE_DIRECTORY, file)));
   return hash.digest("hex");
@@ -80,19 +83,20 @@ function builtFrom(): string | undefined {
   return status === 0 ? stdout.trim() : undefined;
 }
 
-/** Builds the image unless one built from the same Dockerfile and script is already loaded, such as one CI restored from its cache. */
-export function buildImage(repoRoot: string): void {
+/** Builds the image unless one built from the same Dockerfile and script is already loaded, such as one CI restored from its cache, and gives its context hash. */
+export function buildImage(repoRoot: string): string {
   const context = contextHash(repoRoot);
-  if (builtFrom() === context) return;
+  if (builtFrom() === context) return context;
   console.error("Building the simulation image, which takes a few minutes the first time…");
   execFileSync("docker", ["build", "--quiet", "--label", `${CONTEXT_LABEL}=${context}`, "--tag", IMAGE, path.join(repoRoot, IMAGE_DIRECTORY)], {
     stdio: ["ignore", "ignore", STDERR]
   });
+  return context;
 }
 
 /** Builds the image if needed, and starts a container with the checkout mounted at the same path, for each process to run in. */
 export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; scratch: string; jobs: number }): Simulator {
-  buildImage(repoRoot);
+  const context = buildImage(repoRoot);
   const { uid, gid } = os.userInfo();
   const container = execFileSync(
     "docker",
@@ -124,6 +128,7 @@ export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; 
     return {
       version: execIn(["node", "--version"]).replace(/^v/, ""),
       valgrind: execIn(["printenv", "VALGRIND_CODSPEED_VERSION"]),
+      context,
       jobs,
       check(plan) {
         const planFile = path.join(scratch, "check.json");

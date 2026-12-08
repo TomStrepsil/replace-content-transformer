@@ -77,9 +77,13 @@ A PR retargeted to `main` gets no check until it is pushed to, or closed and reo
 
 `npm run bench:gate -- test/benchmarks/build/compare-report/report.json` applies the gate to a local report.
 
+## Performance history
+
+[`history/`](./history/README.md) simulates each commit on `main` that changes the package, with the public-API drivers, and publishes the charts on GitHub Pages.
+
 ## Subjects
 
-- [`subjects/api.ts`](./subjects/api.ts): each exported strategy through each adapter, at 64 B, 1 KiB and 16 KiB chunks and as a short stream. It loads only the package's entry points. Keep its ids stable, since the gate and history (#165) reuse it.
+- [`subjects/api.ts`](./subjects/api.ts): each exported strategy through each adapter, at 64 B, 1 KiB and 16 KiB chunks and as a short stream. It loads only the package's entry points. A commit from an earlier API era, in [`subjects/eras.ts`](./subjects/eras.ts), runs the same subjects through its own exports. Keep its ids stable, since the gate and history reuse it.
 - [`subjects/algorithm.ts`](./subjects/algorithm.ts): each harness in [`harnesses/`](../harnesses/README.md), over the algorithm suite's [scenarios](../algorithm/scenarios.ts).
 - [`subjects/regex-shapes.ts`](./subjects/regex-shapes.ts): the regex strategy over the [regex-shapes](../regex-shapes/README.md) content shapes.
 

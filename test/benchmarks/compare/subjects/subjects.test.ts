@@ -68,6 +68,17 @@ describe("bench:compare subjects, when a module doesn't load", () => {
   });
 });
 
+describe("bench:compare subjects, from the public API", () => {
+  it.each(["api/string-anchor/web-transformer/serial", "api/string-anchor/web-transformer-encoded/serial"])(
+    "%s uses the byte transformer, not the text transformer that tells its era apart",
+    (id) => {
+      const { uses } = all.find((subject) => subject.id === id)!;
+
+      expect(uses).not.toContainEqual(expect.objectContaining({ export: "ReplaceContentTextTransformer" }));
+    }
+  );
+});
+
 describe("loadFailureOf", () => {
   const subject = all.find(({ id }) => id === "api/string-anchor/web-transformer/serial")!;
 
