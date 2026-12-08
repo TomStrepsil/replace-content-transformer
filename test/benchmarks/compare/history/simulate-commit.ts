@@ -40,13 +40,15 @@ export async function simulateCommit({
         "unoptimised"
       );
       const results: PointResult[] = [];
-      const gaps: Unpaired[] = [...checked.unpaired];
+      const failures: string[] = [];
       checked.pairs.forEach(({ subject, scenario, shortStream }, index) => {
         const cost = costs[index];
-        if (cost instanceof Error) gaps.push({ subject, scenario, reason: "invalid", detail: `simulating it failed: ${cost.message}` });
+        if (cost instanceof Error) failures.push(`${subject}, ${scenario}: ${cost.message}`);
         else results.push({ subject, scenario, shortStream, cycles: cost.cycles, instructions: cost.instructions });
       });
-      return { image: { node: simulator.version, valgrind: simulator.valgrind, context: simulator.context, arch: checked.machine.arch }, machine: checked.machine, results, gaps };
+      if (failures.length > 0) throw new Error(`simulating ${failures.length} scenario(s) failed:\n${failures.join("\n")}`);
+      const image = { node: simulator.version, valgrind: simulator.valgrind, context: simulator.context, arch: checked.machine.arch };
+      return { image, machine: checked.machine, results, gaps: checked.unpaired };
     } finally {
       simulator.stop();
     }

@@ -39,6 +39,8 @@ export interface Point {
   schemaVersion: typeof POINT_SCHEMA_VERSION;
   commit: Commit;
   image: Image;
+  /** The hash of the benchmark files that shaped its costs: points from different harnesses don't share a workload. */
+  harness: string;
   machine: Machine;
   measuredAt: string;
   results: PointResult[];

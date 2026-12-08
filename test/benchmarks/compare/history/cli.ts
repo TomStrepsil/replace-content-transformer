@@ -11,6 +11,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { subjects as headSubjects } from "../subjects/index.ts";
 import { contextHash, dockerCpus } from "../simulation/simulator.ts";
+import { harnessHash } from "./harness.ts";
 import { changesThePackage, commitOf, firstParentCommits, fullSha, releasesOf, shardsOf } from "./commits.ts";
 import { pageOf } from "./page.ts";
 import { POINT_SCHEMA_VERSION, type Point } from "./point.ts";
@@ -75,7 +76,8 @@ function record(history: string, sha: string, suffix: string, content: unknown):
 function plan(): void {
   const history = path.join(fromInvocation(requireOption("pages")), HISTORY);
   const context = contextHash(repoRoot);
-  const stale = pointsIn(history).some(({ image }) => image.context !== context);
+  const harness = harnessHash(repoRoot);
+  const stale = pointsIn(history).some((point) => point.image.context !== context || point.harness !== harness);
   const rebuild = values.rebuild || stale;
   const commits = firstParentCommits(repoRoot, values.ref).filter((sha) => rebuild || !recorded(history, sha));
   const include = shardsOf(commits, Number(values.shards)).map((shard, index) => ({ shard: index, commits: shard.join(" ") }));
@@ -87,6 +89,7 @@ async function measure(revisions: string[], out: string): Promise<void> {
   const history = path.join(out, HISTORY);
   mkdirSync(history, { recursive: true });
   const jobs = values.jobs ? Number(values.jobs) : (dockerCpus() ?? 1);
+  const harness = harnessHash(repoRoot);
   const subjectIds = (await headSubjects()).subjects.filter(({ suite }) => suite === SUITE).map(({ id }) => id);
   for (const sha of revisions.map((revision) => fullSha(repoRoot, revision))) {
     try {
@@ -101,7 +104,7 @@ async function measure(revisions: string[], out: string): Promise<void> {
       for (const { subject, scenario, detail } of gaps.filter(({ reason }) => reason === "invalid")) {
         console.error(`${sha.slice(0, 10)}: no point for ${subject}${scenario ? `, ${scenario}` : ""}: ${detail ?? "its output was wrong"}`);
       }
-      const point: Point = { schemaVersion: POINT_SCHEMA_VERSION, commit, image, machine, measuredAt: new Date().toISOString(), results, gaps };
+      const point: Point = { schemaVersion: POINT_SCHEMA_VERSION, commit, image, harness, machine, measuredAt: new Date().toISOString(), results, gaps };
       record(history, sha, POINT, point);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

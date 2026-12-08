@@ -2,10 +2,15 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { EraName } from "../subjects/eras.ts";
 import { eraOfCommit, shardsOf } from "./commits.ts";
+import { harnessFiles } from "./harness.ts";
 import { chartsOf, markersOf, pageOf, releasePoints } from "./page.ts";
 import { POINT_SCHEMA_VERSION, withPr, type Image, type Point, type PointResult } from "./point.ts";
+
+const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+const WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS = 60_000;
 
 const machine = { cpu: "x", cores: 4, arch: "arm64", platform: "linux" };
 const image: Image = { node: "24.20.0", valgrind: "3.26.0-0codspeed14", context: "0123456789abcdef", arch: "arm64" };
@@ -27,6 +32,7 @@ function point(
     schemaVersion: POINT_SCHEMA_VERSION,
     commit: withPr({ sha, parent: `${sha}-parent`, position, date: "2026-01-01T00:00:00Z", subject, version: "4.0.0", era }),
     image: { ...image, context },
+    harness: "fedcba9876543210",
     machine,
     measuredAt: "2026-12-03T00:00:00Z",
     results,
@@ -75,6 +81,21 @@ describe("eraOfCommit", () => {
 
     expect(() => eraOfCommit(repo, "v3.0.2")).toThrow("git grep at v3.0.2 failed");
   });
+});
+
+describe("harnessFiles", () => {
+  it(
+    "covers the API drivers and the workers that run them, but not the package they measure",
+    () => {
+      const files = harnessFiles(repoRoot);
+
+      expect(files).toEqual(
+        expect.arrayContaining(["test/benchmarks/compare/subjects/api.ts", "test/benchmarks/compare/worker.ts", "test/benchmarks/compare/simulation/worker.ts"])
+      );
+      expect(files.filter((file) => file.startsWith("src/"))).toEqual([]);
+    },
+    WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS
+  );
 });
 
 describe("withPr", () => {

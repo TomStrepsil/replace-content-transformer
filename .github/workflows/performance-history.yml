@@ -27,6 +27,7 @@ concurrency:
 jobs:
   plan:
     name: Plan
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -121,7 +122,7 @@ jobs:
     name: Publish
     needs: [plan, measure]
     if: >-
-      always() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.matrix).include[0] != null
+      always() && needs.plan.result == 'success'
       && (needs.plan.outputs.rebuild != 'true' || needs.measure.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -147,6 +148,7 @@ jobs:
           fi
 
       - name: Download the points
+        if: needs.measure.result != 'skipped'
         uses: actions/download-artifact@v8
         with:
           pattern: points-*
