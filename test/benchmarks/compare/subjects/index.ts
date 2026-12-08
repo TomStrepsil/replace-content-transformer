@@ -1,8 +1,6 @@
-import type { LoadedSubjects, LoadFailure, LoadOptions, Subject, SubjectLoad } from "./types.ts";
+import { HARNESSES, type LoadedSubjects, type LoadFailure, type LoadOptions, type Subject, type SubjectLoad } from "./types.ts";
 
 export type { LoadedSubjects, LoadFailure, LoadOptions, Scenario, Subject, SubjectLoad, WorkCounts } from "./types.ts";
-
-const HARNESSES = "test/benchmarks/harnesses/";
 
 const SUITES: { suite: Subject["suite"]; module: string; load(options: LoadOptions): Promise<LoadedSubjects> }[] = [
   {
@@ -18,7 +16,7 @@ const SUITES: { suite: Subject["suite"]; module: string; load(options: LoadOptio
   {
     suite: "regex-shapes",
     module: "test/benchmarks/compare/subjects/regex-shapes.ts",
-    load: async () => ({ subjects: (await import("./regex-shapes.ts")).regexShapesSubjects(), failures: [], ownCopies: [] })
+    load: async () => ({ subjects: (await import("./regex-shapes.ts")).regexShapesSubjects(), failures: [] })
   }
 ];
 
@@ -29,14 +27,13 @@ const SUITES: { suite: Subject["suite"]; module: string; load(options: LoadOptio
  * change the process its subject is measured in.
  */
 export async function subjects(options: LoadOptions = {}): Promise<LoadedSubjects> {
-  const loaded: LoadedSubjects = { subjects: [], failures: [], ownCopies: [] };
+  const loaded: LoadedSubjects = { subjects: [], failures: [] };
   for (const { suite, module, load } of SUITES) {
     if (options.only && options.only.suite !== suite) continue;
     try {
-      const { subjects, failures, ownCopies } = await load(options);
+      const { subjects, failures } = await load(options);
       loaded.subjects.push(...subjects);
       loaded.failures.push(...failures);
-      loaded.ownCopies.push(...ownCopies);
     } catch (error) {
       loaded.failures.push({ module, suite, message: error instanceof Error ? error.message : String(error) });
     }

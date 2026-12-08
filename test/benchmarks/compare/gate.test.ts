@@ -170,6 +170,14 @@ describe("gate", () => {
     expect(gate(comparison([], { notInstalled: ["node"] }), config, { accepted: false }).failed).toBe(true);
   });
 
+  it("names, in its verdict, the harnesses the base ran its own copy of", () => {
+    const { summary } = gate(comparison([simulated(1)], { ownCopies: ["test/benchmarks/harnesses/regex-callback.ts"] }), config, { accepted: false });
+
+    expect(summary.slice(0, summary.indexOf("### Performance:"))).toContain(
+      "⚠️ The base ran its own copy of `test/benchmarks/harnesses/regex-callback.ts`, since this checkout's don't load against it, so a change to those harnesses shows in their subjects' pairs as a change in cost."
+    );
+  });
+
   it("summarises its verdict above the bench:compare summary", () => {
     const { summary } = gate(comparison([simulated(1.01)]), config, { accepted: false });
 

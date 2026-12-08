@@ -1,7 +1,6 @@
 import type { Round } from "./scheduler.ts";
 import type { SimulatedCost } from "./simulation/callgrind.ts";
 import type { Machine, RuntimeName } from "./runtime.ts";
-import type { SideDirectories } from "./sides.ts";
 import type { SubjectLoad, WorkCounts } from "./subjects/types.ts";
 
 /** The base (A), a second copy of the base (A′), and the head (B). */
@@ -23,7 +22,9 @@ export interface WallClockPlan {
 
 /** What the orchestrator asks one worker process to do. */
 export interface WorkerPlan {
-  sides: SideDirectories;
+  sides: Record<Side, string>;
+  /** Harness modules that don't load against the base, which A and A′ load from the base's own tooling instead. */
+  ownCopies: string[];
   subjectIds: string[];
   /** Whether to sample allocation: once on each runtime is enough, since it doesn't vary between processes. */
   sampleAllocation: boolean;

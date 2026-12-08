@@ -54,8 +54,7 @@ async function allocationOf(scenario: Scenario, heap: () => number): Promise<num
 }
 
 const plan: WorkerPlan = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const { ownTooling } = plan.sides;
-const optionsFor = (side: Side) => (side === "b" || !ownTooling ? {} : { ownTooling: ownTooling[side], ownCopies: ownTooling.modules });
+const optionsFor = (side: Side) => (side === "b" ? {} : { ownCopies: plan.ownCopies });
 const loaded = Object.fromEntries(await Promise.all(SIDES.map(async (side) => [side, await loadSubjects(plan.sides[side], optionsFor(side))]))) as Record<
   Side,
   LoadedSubjects | Error

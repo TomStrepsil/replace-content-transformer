@@ -7,6 +7,11 @@ export interface WorkCounts {
   peakHeld: number;
 }
 
+/** Where the harness modules are within a side's tooling, `test/` or its own `own-test/`. */
+export const HARNESSES_IN_TOOLING = "benchmarks/harnesses";
+/** The harness modules' directory, which their module ids start with. */
+export const HARNESSES = `test/${HARNESSES_IN_TOOLING}/`;
+
 /** The length, in code units or bytes, below which a scenario's stream is short. */
 export const SHORT_STREAM_LENGTH = 1024;
 
@@ -41,8 +46,6 @@ export interface LoadFailure {
 export interface LoadedSubjects {
   subjects: Subject[];
   failures: LoadFailure[];
-  /** Harness modules loaded from the side's own tooling. */
-  ownCopies: string[];
 }
 
 /** The subjects one process needs: a suite, and within the algorithm suite the harness modules its subjects come from. */
@@ -54,7 +57,8 @@ export interface SubjectLoad {
 export interface LoadOptions {
   /** Absent, every suite and every harness module is loaded. */
   only?: SubjectLoad;
-  /** The side's own `test/`, built, to load the harness modules in `ownCopies` from instead of this checkout's. */
+  /** The side's own `test/`, built: `loadSubjects` gives it, as `own-test/` in the side. */
   ownTooling?: string;
+  /** Harness modules to load from `ownTooling` instead of this checkout's. One it doesn't have leaves its subjects missing, as new to the head. */
   ownCopies?: string[];
 }

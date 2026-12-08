@@ -11,6 +11,8 @@ export interface SimulationOptions {
   scratch: string;
   jobs: number;
   sides: Sides;
+  /** Harness modules that don't load against the base, which A and A′ load from the base's own tooling instead. */
+  ownCopies: string[];
   subjectIds: string[];
   /** The smallest difference treated as a change, as a log ratio, with optimisation off and on. */
   floor: number;
@@ -23,11 +25,12 @@ export interface SimulationOptions {
  * that differ beyond the floor again with it on.
  */
 export async function simulateComparison(options: SimulationOptions): Promise<SimulationResult> {
-  const { sides, jobs, floor, optimisedFloor } = options;
+  const { sides, ownCopies, jobs, floor, optimisedFloor } = options;
   const simulator = startSimulator(options);
   try {
     const plan: WorkerPlan = {
       sides,
+      ownCopies,
       subjectIds: options.subjectIds,
       sampleAllocation: true,
       output: path.join(options.scratch, "check.result.json")
@@ -36,7 +39,7 @@ export async function simulateComparison(options: SimulationOptions): Promise<Si
     const checked = simulator.check(plan);
     const tasksFor = (pairs: { subject: string; scenario: string }[]): SimulationTask[] =>
       pairs.flatMap(({ subject, scenario }) => [
-        { side: sides.a, subject, scenario, load: { only: checked.loads[subject], ownTooling: sides.ownTooling?.a, ownCopies: sides.ownTooling?.modules } },
+        { side: sides.a, subject, scenario, load: { only: checked.loads[subject], ownCopies } },
         { side: sides.b, subject, scenario, load: { only: checked.loads[subject] } }
       ]);
     const sidesOf = <T>(costs: T[], index: number) => [costs[2 * index], costs[2 * index + 1]];

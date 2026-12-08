@@ -22,7 +22,7 @@ export interface SimulationTask {
   side: string;
   subject: string;
   scenario: string;
-  load: LoadOptions;
+  load: Omit<LoadOptions, "ownTooling">;
 }
 
 export interface Simulator {

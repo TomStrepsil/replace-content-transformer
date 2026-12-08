@@ -109,6 +109,12 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
       ...blocking.map(lineFor)
     );
   }
+  if (comparison.ownCopies) {
+    lines.push(
+      "",
+      `⚠️ The base ran its own copy of ${comparison.ownCopies.map((module) => `\`${module}\``).join(", ")}, since this checkout's don't load against it, so a change to those harnesses shows in their subjects' pairs as a change in cost.`
+    );
+  }
   if (reported.length > 0) {
     lines.push(
       "",

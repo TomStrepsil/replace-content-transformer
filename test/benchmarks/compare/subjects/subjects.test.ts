@@ -146,20 +146,24 @@ describe("bench:compare subjects, with harness modules from the side's own tooli
 
     const loaded = await load();
 
-    expect(loaded).toEqual(expect.objectContaining({ failures: [], ownCopies: [MODULE] }));
+    expect(loaded).toEqual(expect.objectContaining({ failures: [] }));
     expect(loaded.subjects.map(({ id }) => id)).toEqual(["algorithm/Own copy"]);
   });
 
-  it("records the module as failing when the side has no copy of its own", async () => {
-    const loaded = await load();
+  it("leaves a module the side has no copy of out, as new to the head, rather than failing", async () => {
+    expect(await load()).toEqual({ subjects: [], failures: [] });
+  });
 
-    expect(loaded.failures).toEqual([expect.objectContaining({ module: MODULE })]);
-    expect(loaded.ownCopies).toEqual([]);
+  it("records the module as failing when the side's own copy doesn't load", async () => {
+    mkdirSync(path.join(ownTooling, "benchmarks/harnesses"), { recursive: true });
+    writeFileSync(path.join(ownTooling, "benchmarks/harnesses/regex-callback.ts"), `import "./missing.ts";\n`);
+
+    expect((await load()).failures).toEqual([expect.objectContaining({ module: MODULE })]);
   });
 });
 
 describe("harnessesFailingOnBaseAlone", () => {
-  const loadedWith = (...failures: LoadFailure[]): LoadedSubjects => ({ subjects: [], failures, ownCopies: [] });
+  const loadedWith = (...failures: LoadFailure[]): LoadedSubjects => ({ subjects: [], failures });
   const harness = { module: "test/benchmarks/harnesses/regex-callback.ts", message: "" };
 
   it("is a harness module that loads against the head but not the base", () => {

@@ -7,23 +7,16 @@ import { pathToFileURL } from "node:url";
 import type { LoadedSubjects, LoadOptions } from "./subjects/types.ts";
 
 /**
- * Where each side is built, and, when harness modules of this checkout's
- * don't load against the base, where the base's own tooling is built in A and
- * A′, to load those `modules` from.
+ * Built copies of the base (twice, as A and A′) and the head, each with this
+ * checkout's harnesses and subjects, and its own copy of the package's
+ * dependencies, so that no two sides share a module instance. A and A′ also
+ * have the base's own tooling, as `own-test/`, to load a harness module from
+ * that doesn't load against the base from this checkout's.
  */
-export interface SideDirectories {
+export interface Sides {
   a: string;
   aPrime: string;
   b: string;
-  ownTooling?: { a: string; aPrime: string; modules: string[] };
-}
-
-/**
- * Built copies of the base (twice, as A and A′) and the head, each with this
- * checkout's harnesses and subjects, and its own copy of the package's
- * dependencies, so that no two sides share a module instance.
- */
-export interface Sides extends SideDirectories {
   /** The sources each side was built from, with a `tsconfig.json` covering them, for the import graph. */
   sources: { a: string; b: string };
   remove(): void;
@@ -47,10 +40,23 @@ const SUBJECTS_MODULE = "test/benchmarks/compare/subjects/index.js";
 const SKIPPED_TOOLING = new Set(["node_modules", "build", "results"]);
 const GIT_BUFFER = 1 << 30;
 
-function extractSource(repoRoot: string, revision: string, into: string, paths: string[] = ["src"]): void {
+function extract(repoRoot: string, archiveArguments: string[], into: string): void {
   mkdirSync(into, { recursive: true });
-  const archive = execFileSync("git", ["archive", revision, ...paths], { cwd: repoRoot, maxBuffer: GIT_BUFFER });
+  const archive = execFileSync("git", ["archive", ...archiveArguments], { cwd: repoRoot, maxBuffer: GIT_BUFFER });
   execFileSync("tar", ["-x", "-C", into], { input: archive });
+}
+
+function extractSource(repoRoot: string, revision: string, into: string): void {
+  extract(repoRoot, [revision, "src"], into);
+}
+
+/**
+ * The revision's own tooling, beside the checkout's, at the same depth as
+ * `test/`, so that its imports of `src/` reach the side's own build, which
+ * every other subject on the side runs.
+ */
+function extractOwnTooling(repoRoot: string, revision: string, into: string): void {
+  extract(repoRoot, [`--prefix=${OWN_TOOLING}/`, `${revision}:${TOOLING}`], into);
 }
 
 function copySource(repoRoot: string, into: string): void {
@@ -138,7 +144,7 @@ function compile(staged: string, outDir: string): void {
         rootDir: ".",
         outDir
       },
-      include: ["src/**/*.ts", "test/**/*.ts"],
+      include: ["src/**/*.ts", `${TOOLING}/**/*.ts`, `${OWN_TOOLING}/**/*.ts`],
       exclude: ["**/*.test.ts", "**/*.d.ts"]
     })
   );
@@ -167,6 +173,7 @@ export function buildSides({ repoRoot, base, head, outDir, ownDependencies = fal
     ] as const) {
       if (revision) extractSource(repoRoot, revision, staged(side));
       else copySource(repoRoot, staged(side));
+      if (side === "a") extractOwnTooling(repoRoot, base, staged(side));
       copyTooling(repoRoot, staged(side));
       compile(staged(side), built(side));
       if (revision && ownDependencies) installDependencies(repoRoot, revision, staged(side), built(side));
@@ -181,30 +188,13 @@ export function buildSides({ repoRoot, base, head, outDir, ownDependencies = fal
 }
 
 /**
- * Builds the base's own tooling into A and A′, beside this checkout's, so that
- * a harness module of this checkout's that doesn't load against the base, such
- * as one importing a file the head moved, can be loaded from the base's own.
- * It sits at the same depth as `test/`, so its imports of `src/` reach the
- * side's own build, which every other subject on that side runs.
+ * A built side's subjects, or the error that stopped its subjects module
+ * loading at all, with any `ownCopies` loaded from the side's own tooling.
  */
-export function withOwnTooling(sides: Sides, { repoRoot, base, modules }: { repoRoot: string; base: string; modules: string[] }): Sides {
-  const staging = mkdtempSync(path.join(os.tmpdir(), "bench-compare-own-tooling-"));
-  const built = path.join(staging, "built");
-  try {
-    extractSource(repoRoot, base, staging, ["src", TOOLING]);
-    compile(staging, built);
-    for (const side of [sides.a, sides.aPrime]) cpSync(path.join(built, TOOLING), path.join(side, OWN_TOOLING), { recursive: true });
-  } finally {
-    rmSync(staging, { recursive: true, force: true });
-  }
-  return { ...sides, ownTooling: { a: path.join(sides.a, OWN_TOOLING), aPrime: path.join(sides.aPrime, OWN_TOOLING), modules } };
-}
-
-/** A built side's subjects, or the error that stopped its subjects module loading at all. */
-export async function loadSubjects(side: string, options: LoadOptions = {}): Promise<LoadedSubjects | Error> {
+export async function loadSubjects(side: string, options: Omit<LoadOptions, "ownTooling"> = {}): Promise<LoadedSubjects | Error> {
   try {
     const module = await import(pathToFileURL(path.join(side, SUBJECTS_MODULE)).href);
-    return await module.subjects(options);
+    return await module.subjects({ ...options, ownTooling: path.join(side, OWN_TOOLING) });
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));
   }

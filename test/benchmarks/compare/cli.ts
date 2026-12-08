@@ -11,7 +11,7 @@ import { randomInt } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { buildSides, loadSubjects, withOwnTooling, type Sides } from "./sides.ts";
+import { buildSides, loadSubjects, type Sides } from "./sides.ts";
 import { analyse, html, markdown, ONE_PROCESS_WARNING } from "./report.ts";
 import { changedFiles, createSourceGraph, measuredChanges, mergeBase, runtimesFor, selectSubjects } from "./select.ts";
 import { harnessesFailingOnBaseAlone } from "./subjects/index.ts";
@@ -171,22 +171,25 @@ function warnOfSharedLoadFailures(baseLoaded: LoadedSubjects | Error, headLoaded
   }
 }
 
+interface Selected {
+  subjectIds: string[];
+  pairs: number;
+  /** Harness modules that load against the head but not the base, which the base loads from its own tooling instead. */
+  ownCopies: string[];
+  /** Those of `ownCopies` that a selected subject of the base's comes from. */
+  ownCopiesMeasured: string[];
+}
+
 /**
  * The subjects to measure, from what each built side has, and how many of
  * their scenarios both sides have, to pair. A harness module that loads
  * against the head but not the base is measured on the base with the base's
- * own copy of it, built for the purpose.
+ * own copy of it.
  */
-async function select(built: Sides): Promise<{ sides: Sides; subjectIds: string[]; pairs: number; ownCopies: string[] }> {
-  let sides = built;
+async function select(sides: Sides): Promise<Selected> {
   let [baseLoaded, headLoaded] = await Promise.all([loadSubjects(sides.a), loadSubjects(sides.b)]);
-  const failing = harnessesFailingOnBaseAlone(baseLoaded, headLoaded);
-  if (failing.length > 0) {
-    console.error(`${failing.length} harness module(s) don't load against the base, so building the base with its own tooling, to measure it with its own copy of them…`);
-    sides = withOwnTooling(sides, { repoRoot, base, modules: failing });
-    baseLoaded = await loadSubjects(sides.a, { ownTooling: sides.ownTooling!.a, ownCopies: failing });
-  }
-  const ownCopies = baseLoaded instanceof Error ? [] : baseLoaded.ownCopies;
+  const ownCopies = harnessesFailingOnBaseAlone(baseLoaded, headLoaded);
+  if (ownCopies.length > 0) baseLoaded = await loadSubjects(sides.a, { ownCopies });
   if (baseLoaded instanceof Error && headLoaded instanceof Error) {
     throw new Error(`The subjects don't load against either side: ${headLoaded.message}`);
   }
@@ -201,7 +204,11 @@ async function select(built: Sides): Promise<{ sides: Sides; subjectIds: string[
     ? [...new Set([...onHead.keys(), ...onBase.keys()])]
     : selectSubjects([closuresOn(onBase, sides.sources.a), closuresOn(onHead, sides.sources.b)], changed);
   const pairs = subjectIds.reduce((sum, id) => sum + (onBase.has(id) ? (onHead.get(id)?.scenarios.length ?? 0) : 0), 0);
-  return { sides, subjectIds, pairs, ownCopies };
+  const ownCopiesMeasured = ownCopies.filter((module) => subjectIds.some((id) => onBase.get(id)?.uses.some((use) => use.module === module)));
+  if (ownCopiesMeasured.length > 0) {
+    console.error(`${ownCopiesMeasured.length} harness module(s) don't load against the base, so the base runs its own copy of them`);
+  }
+  return { subjectIds, pairs, ownCopies, ownCopiesMeasured };
 }
 
 function announce(pairs: number, budget: number, secondsFor: (rounds: number) => number): void {
@@ -226,17 +233,16 @@ function announce(pairs: number, budget: number, secondsFor: (rounds: number) =>
 }
 
 let budget = budgetSeconds ?? 0;
-let ownCopies: string[] = [];
+let ownCopiesMeasured: string[] = [];
 let simulation: SimulationResult | undefined;
 let wallClock: WallClockResults = { results: [], failedProcesses: [] };
 if (!nothingMeasured) {
   console.error("Building the base and the head…");
-  let sides = buildSides({ repoRoot, base, head: headRef && head, outDir: path.join(buildRoot, "compare-sides") });
+  const sides = buildSides({ repoRoot, base, head: headRef && head, outDir: path.join(buildRoot, "compare-sides") });
   try {
     const selected = await select(sides);
-    const { subjectIds, pairs } = selected;
-    sides = selected.sides;
-    ownCopies = selected.ownCopies;
+    const { subjectIds, pairs, ownCopies } = selected;
+    ownCopiesMeasured = selected.ownCopiesMeasured;
     console.error(`${subjectIds.length} subject(s) selected`);
     const secondsFor = (rounds: number) => (pairs * wallClockRuntimes.length * processes * rounds * SIDE_COUNT * sliceMs) / MS_PER_SECOND;
     budget = budgetSeconds ?? Math.ceil(secondsFor(maxRounds));
@@ -249,6 +255,7 @@ if (!nothingMeasured) {
           scratch: path.join(buildRoot, "compare-simulation"),
           jobs,
           sides,
+          ownCopies,
           subjectIds,
           floor: simulationFloor,
           optimisedFloor
@@ -259,6 +266,7 @@ if (!nothingMeasured) {
           repoRoot,
           scratch: path.join(buildRoot, "compare-plans"),
           sides,
+          ownCopies,
           subjectIds,
           runtimes: wallClockRuntimes,
           processes,
@@ -282,7 +290,7 @@ const comparison = analyse(wallClock.results, {
   firstSeed,
   failedProcesses: wallClock.failedProcesses,
   notInstalled,
-  ...(ownCopies.length > 0 && { ownCopies }),
+  ...(ownCopiesMeasured.length > 0 && { ownCopies: ownCopiesMeasured }),
   ...(nothingMeasured && { nothingMeasured })
 }, simulation);
 const summary = markdown(comparison);

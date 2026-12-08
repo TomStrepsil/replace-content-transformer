@@ -34,7 +34,7 @@ export async function simulateCommit({
   try {
     const simulator = startSimulator({ repoRoot, scratch, jobs });
     try {
-      const checked = simulator.check({ sides, subjectIds, sampleAllocation: false, output: path.join(scratch, "check.result.json") });
+      const checked = simulator.check({ sides, ownCopies: [], subjectIds, sampleAllocation: false, output: path.join(scratch, "check.result.json") });
       const costs = await simulator.measure(
         checked.pairs.map(({ subject, scenario }) => ({ side: sides.a, subject, scenario, load: { only: checked.loads[subject] } })),
         "unoptimised"
