@@ -141,7 +141,7 @@ git push origin issue-number_your-feature-name
 ## 📬 Submitting a Pull Request
 
 1. **Push your branch** to your fork on GitHub
-2. **Open a pull request** from your branch to `TomStrepsil/regex-partial-match:main`
+2. **Open a pull request** from your branch to `TomStrepsil/replace-content-transformer:main`
 3. **Fill out the PR template** with:
    - Issue number prefix (or `[NO ISSUE]`) in the title
    - Description of changes
@@ -293,6 +293,19 @@ A sink with `ready()` gives backpressure within a chunk: `ready()` returns `unde
 
 See the [search strategy contract](#search-strategy-contract) for how an engine drives its strategy, and [Engines](./engines.md#driving-an-engine) for why only an adapter should drive an engine.
 
+## 🔬 Verifying strategy, engine, adapter and buffering changes
+
+Beyond the unit tests, a change to how the package searches, buffers or streams is checked four ways. When each is expected:
+
+| Tool | When | What to do with it |
+| --- | --- | --- |
+| [`npm run bench:compare`](../test/benchmarks/compare/README.md) | Any PR that changes `src/` | Paste the summary it prints under **Performance** in the PR, and explain a regression beyond noise, or an improvement the PR claims |
+| [Performance gate](../test/benchmarks/compare/README.md#performance-gate) | Runs on every PR that changes `src/` | Fails on a regression beyond the thresholds in [`gate.json`](../test/benchmarks/compare/gate.json), on the runtimes that block. For a regression made on purpose, such as for a correctness fix, say why in the PR, and a maintainer can [accept it](../test/benchmarks/compare/README.md#performance-gate) |
+| [`npm run test:fuzz`](../test/fuzz/README.md) | Before merging a strategy, engine or buffering change | Fix or triage what it records in `test/fuzz/findings/`: an `open` finding until fixed, then a named test, or an `inherent` one with its `why`. A new strategy gets its own property file |
+| [`npm run test:mutation`](#mutation-testing) | Any PR that changes `src/` | Kill each surviving mutant in the changed code with a test, or list it in the PR as equivalent, with why |
+
+The [performance history](../test/benchmarks/compare/history/README.md) needs nothing from a PR: it measures each commit that changes the package once it is on `main`.
+
 ## 🎨 Code Style
 
 - TypeScript with strict mode
@@ -312,7 +325,7 @@ When adding new features:
 
 ## 🆘 Getting Help
 
-- **Questions?** Open a [discussion](https://github.com/TomStrepsil/regex-partial-match/discussions) or issue
+- **Questions?** Open a [discussion](https://github.com/TomStrepsil/replace-content-transformer/discussions) or issue
 - **Stuck?** Comment on your PR or issue for help
 - **Found a bug?** Open an issue with reproduction steps
 
