@@ -100,13 +100,12 @@ describe("failureOf", () => {
     rmSync(repo, { recursive: true, force: true });
   });
 
-  it("places a failed commit in the first-parent history, with the PR that merged it and its error", async () => {
+  it("places a failed commit in the first-parent history, with its subject, PR and error", () => {
     git("commit", "--quiet", "--allow-empty", "--message", "Initial commit");
     git("commit", "--quiet", "--allow-empty", "--message", "[12] Change");
     const sha = git("rev-parse", "HEAD");
-    const findPr = async (commit: string) => (commit === sha ? 34 : undefined);
 
-    expect(await failureOf(repo, sha, "simulating failed", findPr)).toEqual({ sha, position: 2, subject: "[12] Change", pr: 34, error: "simulating failed" });
+    expect(failureOf(repo, sha, "simulating failed", 34)).toEqual({ sha, position: 2, subject: "[12] Change", pr: 34, error: "simulating failed" });
   });
 });
 

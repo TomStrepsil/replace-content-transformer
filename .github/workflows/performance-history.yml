@@ -108,12 +108,14 @@ jobs:
       - name: Simulate each commit
         run: |
           read -ra commits <<< "$COMMITS"
-          corepack npm run bench:history -w test/benchmarks -- measure --out points "${commits[@]}"
+          status=0
+          corepack npm run bench:history -w test/benchmarks -- measure --out points "${commits[@]}" || status=$?
           for marker in points/history/*.measure-failed.json; do
             if [ -e "$marker" ]; then
               echo "::warning title=No point::$(basename "$marker" .measure-failed.json) failed to simulate, so has no point; the log says why"
             fi
           done
+          exit "$status"
         env:
           COMMITS: ${{ matrix.commits }}
           GH_TOKEN: ${{ github.token }}
@@ -137,7 +139,6 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
-      pull-requests: read
 
     steps:
       - name: Checkout code
@@ -196,8 +197,6 @@ jobs:
             cp -R points/history/. pages/history/
           fi
           corepack npm run bench:history -w test/benchmarks -- page --pages pages --ref origin/main
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Push gh-pages
         working-directory: pages

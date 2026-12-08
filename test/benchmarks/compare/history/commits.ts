@@ -1,5 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import path from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { ERAS, type EraName } from "../subjects/eras.ts";
 import type { Commit, Failure } from "./point.ts";
 
@@ -42,9 +43,8 @@ export function commitOf(repoRoot: string, sha: string): Commit {
   return { sha: full, parent: parent.split(" ")[0], position: positionOf(repoRoot, full), date, subject, version, era: eraOfCommit(repoRoot, full) };
 }
 
-/** A commit whose simulation failed, placed in the history by what git and GitHub say of it, since its failure may have been in reading the rest. */
-export async function failureOf(repoRoot: string, sha: string, error: string, findPr: FindPr): Promise<Failure> {
-  const pr = await findPr(sha);
+/** A commit whose simulation failed, placed in the history by git alone, since its failure may have been in reading the rest. */
+export function failureOf(repoRoot: string, sha: string, error: string, pr: number | undefined): Failure {
   return { sha, position: positionOf(repoRoot, sha), subject: git(repoRoot, "show", "-s", "--format=%s", sha), error, ...(pr && { pr }) };
 }
 
@@ -58,6 +58,22 @@ export interface PullRequest {
 export const mergingPr = (sha: string, pulls: PullRequest[]) => pulls.find((pull) => pull.merged_at !== null && pull.merge_commit_sha === sha)?.number;
 
 const GITHUB_API = "https://api.github.com";
+const LOOKUP_ATTEMPTS = 3;
+const LOOKUP_RETRY_DELAY_MS = 2000;
+const SERVER_ERROR = 500;
+
+/** Fetches `url`, trying again after a network error or a server error, which are usually brief. */
+async function fetchRetrying(url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const response = await fetch(url, init);
+      if (response.status < SERVER_ERROR || attempt === LOOKUP_ATTEMPTS) return response;
+    } catch (error) {
+      if (attempt === LOOKUP_ATTEMPTS) throw error;
+    }
+    await delay(LOOKUP_RETRY_DELAY_MS * attempt);
+  }
+}
 
 /** Looks up, on GitHub, the PR that merged each commit of `repository` (`owner/name`), with `token` if given, as unauthenticated requests are rate limited. */
 export function prFinder(repository: string, token?: string): FindPr {
@@ -68,7 +84,7 @@ export function prFinder(repository: string, token?: string): FindPr {
     ...(token && { Authorization: `Bearer ${token}` })
   };
   return async (sha) => {
-    const response = await fetch(`${GITHUB_API}/repos/${repository}/commits/${sha}/pulls`, { headers });
+    const response = await fetchRetrying(`${GITHUB_API}/repos/${repository}/commits/${sha}/pulls`, { headers });
     if (!response.ok) throw new Error(`looking up the PR that merged ${sha} failed: ${response.status} ${await response.text()}`);
     return mergingPr(sha, (await response.json()) as PullRequest[]);
   };

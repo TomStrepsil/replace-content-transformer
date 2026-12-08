@@ -220,6 +220,9 @@ const eraBands = {
       ctx.moveTo(x, chartArea.top);
       ctx.lineTo(x, chartArea.bottom);
       ctx.stroke();
+      ctx.fillStyle = css("--muted");
+      ctx.font = "500 11px " + css("--sans");
+      ctx.fillText(marker.text, x + 4, chartArea.bottom - 6);
       ctx.restore();
     }
   }
@@ -375,7 +378,7 @@ function renderSubjects() {
           parsing: false,
           maintainAspectRatio: false,
           animation: false,
-              scales: {
+          scales: {
             x: commitAxis(),
             y: {
               ticks: { callback: (value) => ratio.format(value) + "×" },
@@ -605,10 +608,10 @@ export function pageOf(
 
   <section id="commits">
     <h2>Every commit measured</h2>
-    <p class="explain">Newest first. Changes are from the commit in the row below, over the scenarios shown that have a result at both.</p>
+    <p class="explain">Newest first. Changes are from the last commit before it with a point, skipping any whose simulation failed, over the scenarios shown that have a result at both.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Commit</th><th>Change</th><th>Version</th><th class="num">Median</th><th class="num">Lowest</th><th class="num">Highest</th><th>Largest move</th></tr></thead>
+        <thead><tr><th>Commit</th><th>Subject</th><th>Version</th><th class="num">Median</th><th class="num">Lowest</th><th class="num">Highest</th><th>Largest move</th></tr></thead>
         <tbody id="commit-rows"></tbody>
       </table>
     </div>

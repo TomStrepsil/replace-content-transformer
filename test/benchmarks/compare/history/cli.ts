@@ -65,16 +65,12 @@ function pointsIn(history: string): Point[] {
     .map((file) => JSON.parse(readFileSync(path.join(history, file), "utf8")) as Point);
 }
 
-/** Each commit whose simulation failed, with its error, from its marker. */
-async function failuresIn(history: string): Promise<Failure[]> {
+/** Each commit whose simulation failed, as its marker records it. */
+function failuresIn(history: string): Failure[] {
   if (!existsSync(history)) return [];
-  const markers = readdirSync(history).filter((file) => file.endsWith(FAILED_MARKER));
-  return Promise.all(
-    markers.map((file) => {
-      const { sha, error } = JSON.parse(readFileSync(path.join(history, file), "utf8")) as { sha: string; error: string };
-      return failureOf(repoRoot, sha, error, findPr);
-    })
-  );
+  return readdirSync(history)
+    .filter((file) => file.endsWith(FAILED_MARKER))
+    .map((file) => JSON.parse(readFileSync(path.join(history, file), "utf8")) as Failure);
 }
 
 function recorded(history: string, sha: string): boolean {
@@ -99,7 +95,12 @@ function plan(): void {
   console.log(JSON.stringify({ rebuild, include }));
 }
 
-/** Records each commit as a point or a marker. A commit that fails is recorded as failed, so only a crash stops the run. */
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * Records each commit as a point or a marker. A commit that fails is recorded as failed, so only a crash stops the run.
+ * A commit whose PR can't be looked up gets no record, so the next run tries it again, and the run exits non-zero, so a rebuild without it isn't published.
+ */
 async function measure(revisions: string[], out: string): Promise<void> {
   const history = path.join(out, HISTORY);
   mkdirSync(history, { recursive: true });
@@ -107,6 +108,14 @@ async function measure(revisions: string[], out: string): Promise<void> {
   const harness = harnessHash(repoRoot);
   const subjectIds = (await headSubjects()).subjects.filter(({ suite }) => suite === SUITE).map(({ id }) => id);
   for (const sha of revisions.map((revision) => fullSha(repoRoot, revision))) {
+    let pr: number | undefined;
+    try {
+      pr = await findPr(sha);
+    } catch (error) {
+      process.exitCode = 1;
+      console.error(`${sha.slice(0, 10)}: not recorded, so tried again on the next run, as its PR couldn't be looked up: ${messageOf(error)}`);
+      continue;
+    }
     try {
       const commit = commitOf(repoRoot, sha);
       if (!changesThePackage(repoRoot, commit)) {
@@ -114,7 +123,6 @@ async function measure(revisions: string[], out: string): Promise<void> {
         console.error(`${sha.slice(0, 10)}: the published package is unchanged, so no point`);
         continue;
       }
-      const pr = await findPr(sha);
       console.error(`${sha.slice(0, 10)} (v${commit.version}, ${commit.era} API): simulating ${subjectIds.length} subject(s)`);
       const { image, machine, results, gaps } = await simulateCommit({ repoRoot, sha, subjectIds, jobs });
       for (const { subject, scenario, detail } of gaps.filter(({ reason }) => reason === "invalid")) {
@@ -123,17 +131,17 @@ async function measure(revisions: string[], out: string): Promise<void> {
       const point: Point = { schemaVersion: POINT_SCHEMA_VERSION, commit: { ...commit, ...(pr && { pr }) }, image, harness, machine, measuredAt: new Date().toISOString(), results, gaps };
       record(history, sha, POINT, point);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      record(history, sha, FAILED_MARKER, { sha, error: message });
+      const message = messageOf(error);
+      record(history, sha, FAILED_MARKER, failureOf(repoRoot, sha, message, pr));
       console.error(`${sha.slice(0, 10)}: failed, so marked and skipped until a rebuild or a retry of failed commits: ${message}`);
     }
   }
 }
 
-async function page(): Promise<void> {
+function page(): void {
   const pages = fromInvocation(requireOption("pages"));
   const history = path.join(pages, HISTORY);
-  const html = pageOf(pointsIn(history), { failures: await failuresIn(history), releases: releasesOf(repoRoot, values.ref), repository: repositoryUrl() });
+  const html = pageOf(pointsIn(history), { failures: failuresIn(history), releases: releasesOf(repoRoot, values.ref), repository: repositoryUrl() });
   writeFileSync(path.join(pages, "index.html"), html);
 }
 
@@ -145,7 +153,7 @@ switch (command) {
     await measure(positionals, fromInvocation(requireOption("out")));
     break;
   case "page":
-    await page();
+    page();
     break;
   default:
     throw new Error(`${command ?? "no command"} isn't one of plan, measure or page`);
