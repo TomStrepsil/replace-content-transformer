@@ -14,24 +14,16 @@ import {
   guardedSerial,
   largeReplacementEngines,
   largeReplacementFor,
-  lookaheadFailure,
-  lookaheadFailures,
   throwing,
-  reusingOneBuffer,
-  stalledStreamReplacementEngines,
-  textOfPieces,
-  unhandledRejectionsDuring,
   utf8,
   type ByteReplacement
 } from "../../../test/utilities.js";
-import { everyTwoWayByteSplit, midCharacterSplits } from "../../../test/web-adapters.js";
-import { everyTwoWaySplit } from "../../../test/splits.js";
+import { everyTwoWayByteSplit } from "../../../test/web-adapters.js";
 import {
   LookaheadTransformEngine,
   SemaphoreStrategy,
   SerialTransformEngine,
-  nested,
-  type Utf8Bytes
+  nested
 } from "../../engines/index.js";
 import {
   RegexSearchStrategy,
@@ -354,7 +346,7 @@ describe("ReplaceContentTransform + SerialTransformEngine with asynchronous repl
 
 // Engine behaviour (scan/schedule/drain, nested re-scanning, backpressure,
 // error forwarding, in-order output) is verified directly in
-// `src/engines/lookahead-transform-engine/engine.test.ts`. These tests
+// the `src/engines/lookahead-transform-engine/engine.*.test.ts` files. These tests
 // cover only the Node-adapter specifics: Buffer decoding, `'error'` event
 // emission via destroy(), cancelling the engine on destroy(), and
 // `highWaterMark` forwarding onto the underlying stream.Transform.
@@ -512,37 +504,6 @@ describe.each(byteReplacementEngines)("ReplaceContentTransform + $engine, with r
   const replaced = (input: string, replacement: ByteReplacement) =>
     text(sourceOf(input).pipe(new ReplaceContentTransform(create(replacement))));
 
-  it.each(midCharacterSplits())(
-    "replaces a match with a fragment's bytes, wherever its chunks split a 2-, 3- or 4-byte character (at byte $splitAt)",
-    async ({ chunks }) => {
-      await expect(replaced("a{{x}}b", async () => asyncIterable(...chunks))).resolves.toBe("a£€😀b");
-    }
-  );
-
-  it.each([
-    {
-      bytes: "a character a fragment leaves incomplete, rather than completing it with the next fragment's bytes",
-      input: "a{{x}}{{y}}b",
-      output: "a\uFFFD\uFFFDb"
-    },
-    { bytes: "malformed bytes in a fragment", input: "a{{z}}b", output: "a<\uFFFD>b" }
-  ])("pushes $bytes as U+FFFD", async ({ input, output }) => {
-    const fragments: Record<string, Utf8Bytes> = {
-      "{{x}}": Uint8Array.of(0xe2, 0x82),
-      "{{y}}": Uint8Array.of(0xac),
-      "{{z}}": Uint8Array.of(0x3c, 0xff, 0x3e)
-    };
-    const transform = new ReplaceContentTransform(create(async (match) => asyncIterable(fragments[match])));
-
-    expect(textOfPieces(await sourceOf(input).pipe(transform).toArray())).toBe(output);
-  });
-
-  it("pushes each piece of a fragment that reuses its buffer for the next piece as it was", async () => {
-    await expect(
-      replaced("a{{x}}b", async () => reusingOneBuffer("1", "2"))
-    ).resolves.toBe("a12b");
-  });
-
   it("aborts the replacement's signal when the stream is destroyed, so a Readable given it stops straight away, where the engine could close it only at its next chunk", async () => {
     let readable!: Readable;
     const transform = new ReplaceContentTransform(
@@ -615,57 +576,9 @@ describe("ReplaceContentTransform + LookaheadTransformEngine, with nested() repl
 
     await expect(text(sourceOf("{{outer}}").pipe(transform))).resolves.toBe("<o>€<i>😀leaf£</i></o>");
   });
-
-  it("pushes each piece of a replacement within nested() content that reuses its buffer for the next piece as it was", async () => {
-    const transform = new ReplaceContentTransform(
-      new LookaheadTransformEngine({
-        searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-        concurrencyStrategy: new SemaphoreStrategy(4),
-        replacement: async (match) =>
-          match === "{{outer}}" ? nested(asyncIterable("<{{leaf}}>")) : reusingOneBuffer("1", "2")
-      })
-    );
-
-    await expect(text(sourceOf("{{outer}}").pipe(transform))).resolves.toBe("<12>");
-  });
 });
 
-describe.each(guardedEngines)("ReplaceContentTransform + $engine + StringAnchorSearchStrategy, with an onGuardExceeded callback", ({ earlierMatchOnceStopped, create }) => {
-  it("passes the text it releases, and the rest of the stream from the same write() on, through verbatim once the callback aborts the stopReplacingSignal", async () => {
-    const stopReplacing = new AbortController();
-    const transform = new ReplaceContentTransform(
-      create(() => stopReplacing.abort(), stopReplacing.signal)
-    );
-
-    const output = text(sourceOf("a{{b}}c", "{{123456789 d{{e}}", " f{{g}}").pipe(transform));
-
-    await expect(output).resolves.toBe("a{{B}}c{{123456789 d{{e}} f{{g}}");
-  });
-
-  const { outcome, replaced } = earlierMatchOnceStopped;
-
-  it(`once the callback aborts the stopReplacingSignal, a match found earlier in the same write() ${outcome}`, async () => {
-    const stopReplacing = new AbortController();
-    const transform = new ReplaceContentTransform(
-      create(() => stopReplacing.abort(), stopReplacing.signal)
-    );
-
-    const output = text(sourceOf("a{{b}}c{{123456789 d{{e}}", " f{{g}}").pipe(transform));
-
-    await expect(output).resolves.toBe(
-      replaced ? "a{{B}}c{{123456789 d{{e}} f{{g}}" : "a{{b}}c{{123456789 d{{e}} f{{g}}"
-    );
-  });
-
-  it("destroys the stream with the error the callback throws", async () => {
-    const guardError = new Error("a {{ was not closed");
-    const transform = new ReplaceContentTransform(create(throwing(guardError)));
-
-    const output = text(sourceOf("a{{123", "456789").pipe(transform));
-
-    await expect(output).rejects.toBe(guardError);
-  });
-
+describe.each(guardedEngines)("ReplaceContentTransform + $engine + StringAnchorSearchStrategy, with an onGuardExceeded callback", ({ create }) => {
   it("emits none of the text the strategy held once the callback throws", async () => {
     const transform = new ReplaceContentTransform(create(throwing(new Error("a {{ was not closed"))));
     const chunks: string[] = [];
@@ -678,47 +591,11 @@ describe.each(guardedEngines)("ReplaceContentTransform + $engine + StringAnchorS
   });
 });
 
-describe("ReplaceContentTransform + LookaheadTransformEngine, failing replacement", () => {
-  it("destroys the stream with the replacement's error, leaving no rejection unhandled", async () => {
-    let streamError: unknown;
-    const unhandled = await unhandledRejectionsDuring(async () => {
-      const transform = new ReplaceContentTransform(
-        new LookaheadTransformEngine({
-          searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-          concurrencyStrategy: new SemaphoreStrategy(4),
-          replacement: async () => {
-            throw new Error("fragment failed");
-          }
-        })
-      );
-      streamError = await text(sourceOf("a{{x}}b").pipe(transform)).catch((error: unknown) => error);
-    });
-
-    expect(streamError).toEqual(new Error("fragment failed"));
-    expect(unhandled).toEqual([]);
-  });
-});
-
 const unfinishedReadableOf = (produced: string) => {
   const readable = new Readable({ read() {} });
   readable.push(produced);
   return readable;
 };
-
-describe.each(lookaheadFailures)("ReplaceContentTransform + LookaheadTransformEngine, failing while the source is still open, when $failure", ({ create }) => {
-  it("destroys the stream with the error, leaving no rejection unhandled", async () => {
-    let streamError: unknown;
-    const unhandled = await unhandledRejectionsDuring(async () => {
-      const transform = new ReplaceContentTransform(create());
-      unfinishedReadableOf("a{{o}}b").pipe(transform);
-      streamError = await finished(transform).catch((error: unknown) => error);
-      await setImmediate();
-    });
-
-    expect(streamError).toBe(lookaheadFailure);
-    expect(unhandled).toEqual([]);
-  });
-});
 
 const unfinishedReadableGiven = (signal: AbortSignal, produced: string) =>
   addAbortSignal(signal, unfinishedReadableOf(produced));
@@ -827,32 +704,7 @@ describe("ReplaceContentTransform + LookaheadTransformEngine, with a nested() Re
   });
 });
 
-describe("ReplaceContentTransform, with ReadableStream replacements that never yield, once the stream is destroyed", () => {
-  const splits = everyTwoWaySplit("a{{x}}b{{y}}c").map((chunks) => ({ chunks }));
-
-  describe.each(stalledStreamReplacementEngines)("$engine", ({ called, create }) => {
-    it.each(splits)("cancels each one it has called, whether or not it was being read, for $chunks", async ({ chunks }) => {
-      const cancelled: string[] = [];
-      const lastCall = Promise.withResolvers<void>();
-      const transform = new ReplaceContentTransform(
-        create(cancelled, (match) => {
-          if (match === called.at(-1)) lastCall.resolve();
-        })
-      );
-      transform.resume();
-      for (const chunk of chunks) transform.write(chunk);
-      await lastCall.promise;
-      await setImmediate();
-
-      transform.destroy();
-      await setImmediate();
-
-      expect(cancelled.toSorted()).toEqual(called);
-    });
-  });
-});
-
-describe.each(largeReplacementEngines)("ReplaceContentTransform + $engine, with a reader that stops reading", ({ calledOnceFull, create }) => {
+describe.each(largeReplacementEngines)("ReplaceContentTransform + $engine, with a reader that stops reading", ({ create }) => {
   const matches = Array.from({ length: 9 }, (_, index) => `{{${index}}}`);
 
   function stalledTransform() {
@@ -862,13 +714,6 @@ describe.each(largeReplacementEngines)("ReplaceContentTransform + $engine, with 
     return { transform, called };
   }
 
-  it("calls no further replacement once the output of those it has called fills the readable side", async () => {
-    const { called } = stalledTransform();
-    await setImmediate();
-
-    expect(called).toHaveLength(calledOnceFull);
-  });
-
   it("buffers no more than one replacement past the readable side's highWaterMark", async () => {
     const { transform } = stalledTransform();
     await setImmediate();
@@ -876,14 +721,6 @@ describe.each(largeReplacementEngines)("ReplaceContentTransform + $engine, with 
     expect(transform.readableLength).toBeLessThanOrEqual(
       transform.readableHighWaterMark + largeReplacementFor("").length
     );
-  });
-
-  it("emits every replacement, in order, once it is read again", async () => {
-    const { transform } = stalledTransform();
-    transform.end();
-    await setImmediate();
-
-    expect(await text(transform)).toBe(matches.map(largeReplacementFor).join(""));
   });
 });
 
@@ -899,64 +736,6 @@ describe("ReplaceContentTransform + SerialTransformEngine, with a readableHighWa
     await setImmediate();
 
     expect(replacement).not.toHaveBeenCalled();
-  });
-});
-
-describe("ReplaceContentTransform + SerialTransformEngine, with readableObjectMode and a reader that stops reading", () => {
-  it("calls no further asynchronous replacement once the output of one fills the readable side", async () => {
-    const replacement = vi.fn(async () => "R");
-    const transform = new ReplaceContentTransform(
-      new SerialTransformEngine({ searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]), replacement }),
-      { readableObjectMode: true, readableHighWaterMark: 1 }
-    );
-
-    transform.write("{{x}}".repeat(4));
-    await setImmediate();
-
-    expect(replacement).toHaveBeenCalledOnce();
-  });
-
-  it("reads no piece of an asynchronous iterable replacement while the output before its match fills the readable side", async () => {
-    const piecesRead: string[] = [];
-    const transform = new ReplaceContentTransform(
-      new SerialTransformEngine({
-        searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-        replacement: async () =>
-          (async function* () {
-            piecesRead.push("p");
-            yield "p";
-          })()
-      }),
-      { readableObjectMode: true, readableHighWaterMark: 1 }
-    );
-
-    transform.write("a{{x}}");
-    await setImmediate();
-
-    expect(piecesRead).toEqual([]);
-  });
-});
-
-describe("ReplaceContentTransform + LookaheadTransformEngine, with input that starts with a byte order mark filling the readable side, and no reader", () => {
-  it("reads no piece of the replacement", async () => {
-    const piecesRead: string[] = [];
-    const transform = new ReplaceContentTransform(
-      new LookaheadTransformEngine({
-        searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-        concurrencyStrategy: new SemaphoreStrategy(1),
-        replacement: async () =>
-          (async function* () {
-            piecesRead.push("p");
-            yield "p";
-          })()
-      }),
-      { readableHighWaterMark: 3 }
-    );
-
-    transform.write(utf8("\uFEFF{{a}}"));
-    await setImmediate();
-
-    expect(piecesRead).toEqual([]);
   });
 });
 

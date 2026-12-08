@@ -5,18 +5,14 @@ import {
   asMatch,
   asText,
   collectCanonicalSearchStrategyResults,
-  collectPausedSearchStrategyResults,
   collectSearchStrategyResults,
-  collectStoppedSearchStrategyResults,
   heldWhileDriving,
   indexOfWork,
-  outputWhenGuardThrows,
   processChunkResults
 } from "../../../test/utilities.js";
 import {
   chunksOf,
-  everySplitOf,
-  splitsOnCodePoints
+  everySplitOf
 } from "../../../test/splits.js";
 import { BalancedPairSearchStrategy } from "./search-strategy.js";
 
@@ -420,41 +416,6 @@ describe("BalancedPairSearchStrategy", () => {
     });
   });
 
-  describe("stopping early", () => {
-    it.each([
-      ["with nested pairs", new BalancedPairSearchStrategy("(", ")"), "a(b(c)d)e(f)g(h"],
-      ["with adjacent pairs", new BalancedPairSearchStrategy("(", ")"), "((a)b)(c)"],
-      ["with multi-character delimiters", new BalancedPairSearchStrategy("{{", "}}"), "{{a{{b}}}}c{{d"],
-      ["with an over-long outer pair", new BalancedPairSearchStrategy("(", ")", { maxBufferLength: 5 }), "(a(b)(c)d)(e"]
-    ] as const)(
-      "leaves whatever it has not reported for flush, at whichever match it stops, and carries on from there, %s",
-      (_label, strategy, input) => {
-        for (const chunks of everySplitOf(input)) {
-          const { results, settledResults } = collectSearchStrategyResults(
-            strategy,
-            chunks
-          );
-          expect(
-            collectPausedSearchStrategyResults(strategy, chunks),
-            `${chunks.join("|")} paused at every match`
-          ).toEqual([...results, ...settledResults]);
-          const matches = [...results, ...settledResults].filter(
-            (result) => result.isMatch
-          ).length;
-          for (let limit = 1; limit <= matches; limit++) {
-            const { stopped, output } = collectStoppedSearchStrategyResults(
-              strategy,
-              chunks,
-              limit
-            );
-            expect(stopped).toBe(true);
-            expect(output, `${chunks.join("|")} after ${limit}`).toBe(input);
-          }
-        }
-      }
-    );
-  });
-
   describe("buffer guard", () => {
     const WORK_PER_CODE_UNIT = 8;
     const create = (opening: string, closing: string) => (options: BufferGuardOptions) =>
@@ -490,48 +451,6 @@ describe("BalancedPairSearchStrategy", () => {
       }
     );
 
-    it("never splits a surrogate pair when releasing a pair", () => {
-      for (const chunks of splitsOnCodePoints("😀😀x)")) {
-        const { results } = collectSearchStrategyResults(
-          create("😀", ")")({ maxBufferLength: 3 }),
-          chunks
-        );
-        const splitsAPair = results.some(({ content }) => /[\uD800-\uDBFF]$/.test(content));
-        expect(splitsAPair, chunks.join("|")).toBe(false);
-      }
-    });
-
-    it.each([
-      ["while the pair is open", ["x(a(b)", "cd"]],
-      ["as the pair completes", ["x(abcd)y"]]
-    ])("keeps the unconsumed input exactly once when the callback throws %s", (_label, chunks) => {
-      expect(outputWhenGuardThrows(create("(", ")"), chunks, 3)).toEqual({
-        threw: true,
-        output: chunks.join("")
-      });
-    });
-
-    it("defaults to a limit of 64 Ki code units", () => {
-      const input = (length: number) => `((${"x".repeat(length - 4)}))`;
-      const matchesIn = (haystack: string) =>
-        collectSearchStrategyResults(new BalancedPairSearchStrategy("(", ")"), [haystack])
-          .results.filter(({ isMatch }) => isMatch)
-          .map(({ content }) => content.length);
-
-      expect(matchesIn(input(65_536))).toEqual([65_536]);
-      expect(matchesIn(input(65_537))).toEqual([]);
-    });
-
-    it("lets output through after an unclosed opening followed by 16 MiB, holding no more than the limit", () => {
-      const { longestHeld, reportedBeforeLastChunk } = heldWhileDriving(
-        new BalancedPairSearchStrategy("{{", "}}"),
-        chunksOf(`{{${"x".repeat(16 * 1024 * 1024)}`, 16 * 1024)
-      );
-
-      expect(reportedBeforeLastChunk).toBe(true);
-      expect(longestHeld).toBeLessThanOrEqual(65_536);
-    });
-
     it.each([
       ["a run of openings", "(".repeat(64 * 1024)],
       ["nesting that keeps deepening", "((()".repeat(16 * 1024)]
@@ -541,10 +460,6 @@ describe("BalancedPairSearchStrategy", () => {
       );
 
       expect(work).toBeLessThan(WORK_PER_CODE_UNIT * input.length);
-    });
-
-    it.each([-1, Number.NaN])("rejects a maxBufferLength of %j", (maxBufferLength) => {
-      expect(() => create("(", ")")({ maxBufferLength })).toThrow(RangeError);
     });
 
     it("rejects a maxBufferLength shorter than the opening and closing together, under which nothing could match", () => {

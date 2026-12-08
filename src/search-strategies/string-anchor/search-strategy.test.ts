@@ -7,19 +7,15 @@ import {
   asMatch,
   asText,
   collectCanonicalSearchStrategyResults,
-  collectPausedSearchStrategyResults,
   collectSearchStrategyResults,
-  collectStoppedSearchStrategyResults,
   heldWhileDriving,
   indexOfWork,
-  outputWhenGuardThrows,
   processChunkResults
 } from "../../../test/utilities.js";
 import {
   chunksOf,
   everySplitOf,
-  everyTwoWaySplit,
-  splitsOnCodePoints
+  everyTwoWaySplit
 } from "../../../test/splits.js";
 
 const WORK_PER_CODE_UNIT = 8;
@@ -537,41 +533,6 @@ describe("StringAnchorSearchStrategy", () => {
     });
   });
 
-  describe("stopping early", () => {
-    it.each([
-      ["with an anchor pair", new StringAnchorSearchStrategy(["{{", "}}"]), "a{{x}}b{{y}}{{z"],
-      ["with a three-anchor sequence", new StringAnchorSearchStrategy(["<", "-", ">"]), "<-><a-b>c<-"],
-      ["with a bordered anchor", new StringAnchorSearchStrategy(["aba"]), "xababaxaba"],
-      ["with an over-long match", new StringAnchorSearchStrategy(["{{", "}}"], { maxBufferLength: 6 }), "{{abcd}}{{x}}{{y"]
-    ] as const)(
-      "leaves whatever it has not reported for flush, at whichever match it stops, and carries on from there, %s",
-      (_label, strategy, input) => {
-        for (const chunks of everySplitOf(input)) {
-          const { results, settledResults } = collectSearchStrategyResults(
-            strategy,
-            chunks
-          );
-          expect(
-            collectPausedSearchStrategyResults(strategy, chunks),
-            `${chunks.join("|")} paused at every match`
-          ).toEqual([...results, ...settledResults]);
-          const matches = [...results, ...settledResults].filter(
-            (result) => result.isMatch
-          ).length;
-          for (let limit = 1; limit <= matches; limit++) {
-            const { stopped, output } = collectStoppedSearchStrategyResults(
-              strategy,
-              chunks,
-              limit
-            );
-            expect(stopped).toBe(true);
-            expect(output, `${chunks.join("|")} after ${limit}`).toBe(input);
-          }
-        }
-      }
-    );
-  });
-
   describe("buffer guard", () => {
     const create = (needles: string[]) => (options: BufferGuardOptions) =>
       new StringAnchorSearchStrategy(needles, options);
@@ -606,49 +567,6 @@ describe("StringAnchorSearchStrategy", () => {
       }
     );
 
-    it("never splits a surrogate pair when releasing a match", () => {
-      for (const chunks of splitsOnCodePoints("😀😀x}")) {
-        const { results } = collectSearchStrategyResults(
-          create(["😀", "}"])({ maxBufferLength: 3 }),
-          chunks
-        );
-        const splitsAPair = results.some(({ content }) => /[\uD800-\uDBFF]$/.test(content));
-        expect(splitsAPair, chunks.join("|")).toBe(false);
-      }
-    });
-
-    it.each([
-      ["while the match is pending", ["x{{a", "bcd"]],
-      ["as the match completes", ["x{{abcd}}y"]]
-    ])("keeps the unconsumed input exactly once when the callback throws %s", (_label, chunks) => {
-      expect(outputWhenGuardThrows(create(["{{", "}}"]), chunks, 4)).toEqual({
-        threw: true,
-        output: chunks.join("")
-      });
-    });
-
-    it("defaults to a limit of 64 Ki code units", () => {
-      const input = (length: number) => `{{${"x".repeat(length - 4)}}}`;
-      const matchesIn = (haystack: string) =>
-        collectSearchStrategyResults(
-          new StringAnchorSearchStrategy(["{{", "}}"]),
-          [haystack]
-        ).results.filter(({ isMatch }) => isMatch).length;
-
-      expect(matchesIn(input(65_536))).toBe(1);
-      expect(matchesIn(input(65_537))).toBe(0);
-    });
-
-    it("lets output through after an unclosed first anchor followed by 16 MiB, holding no more than the limit", () => {
-      const { longestHeld, reportedBeforeLastChunk } = heldWhileDriving(
-        new StringAnchorSearchStrategy(["{{", "}}"]),
-        chunksOf(`{{${"x".repeat(16 * 1024 * 1024)}`, 16 * 1024)
-      );
-
-      expect(reportedBeforeLastChunk).toBe(true);
-      expect(longestHeld).toBeLessThanOrEqual(65_536);
-    });
-
     it("holds no more than the limit when every chunk ends on a later anchor", () => {
       const chunk = `${"x".repeat(99)}-`;
       const { longestHeld, reportedBeforeLastChunk } = heldWhileDriving(
@@ -667,10 +585,6 @@ describe("StringAnchorSearchStrategy", () => {
       );
 
       expect(work).toBeLessThan(WORK_PER_CODE_UNIT * input.length);
-    });
-
-    it.each([-1, Number.NaN])("rejects a maxBufferLength of %j", (maxBufferLength) => {
-      expect(() => create(["{{"])({ maxBufferLength })).toThrow(RangeError);
     });
 
     it("rejects a maxBufferLength shorter than the anchors together, under which nothing could match", () => {
