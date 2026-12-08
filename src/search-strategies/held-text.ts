@@ -1,5 +1,5 @@
 import type { MatchSink } from "./types.js";
-import joinText from "./join-text.js";
+import joinText from "../join-text.js";
 
 export default class HeldText<TMatch = string> {
   text = "";

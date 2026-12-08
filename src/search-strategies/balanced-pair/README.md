@@ -1,6 +1,6 @@
 # Balanced Pair Search Strategy
 
-A search strategy for matching **balanced delimiter pairs** — including nested occurrences — by layering nesting-level tracking on top of the [`StringAnchorSearchStrategy`](../looped-indexOf-anchored/README.md).
+A search strategy for matching **balanced delimiter pairs** — including nested occurrences — by layering nesting-level tracking on top of the [`StringAnchorSearchStrategy`](../string-anchor/README.md).
 
 ## Algorithm Overview
 
@@ -45,14 +45,14 @@ Anchor strategy alone:
 
 ## Implementation Details
 
-`BalancedPairSearchStrategy` wraps `LoopedIndexOfAnchoredSearchStrategy` with the anchors `[opening, closing]`, and gives it an `acceptMatch` that accepts a pair only once it balances. That option is keyed by a symbol the package doesn't export, so it is internal to the two strategies:
+`BalancedPairSearchStrategy` wraps `StringAnchorSearchStrategy` with the anchors `[opening, closing]`, and gives it an `acceptMatch` that accepts a pair only once it balances. That option is keyed by a symbol the package doesn't export, so it is internal to the two strategies:
 
 ```typescript
 const anchorOptions: AnchorOptions<BalancedPairSearchState> = {
   ...options,
   [acceptMatch]: (state, pairStart, searched) => this.updateNestingLevel(state, pairStart, searched) === 0
 };
-this.anchorStrategy = new LoopedIndexOfAnchoredSearchStrategy([opening, closing], anchorOptions);
+this.anchorStrategy = new StringAnchorSearchStrategy([opening, closing], anchorOptions);
 ```
 
 The anchor strategy knows nothing of nesting. It calls `acceptMatch` with the stream index of the pair's opening and the text it searched to find this closing. When the callback rejects a pair, it searches for the next closing, still from the pair's opening, and offers the longer pair again. Once one is accepted, it reports the match from the opening to this closing, so its content and `streamIndices` are the whole pair. Searching, holding text across chunks, the guard, and stopping all come from the anchor strategy.
@@ -89,10 +89,10 @@ The decision depends only on the text, so it is the same however the input is sp
 
 ## State Management
 
-`BalancedPairSearchState` extends `LoopedIndexOfAnchoredSearchState`:
+`BalancedPairSearchState` extends `StringAnchorSearchState`:
 
 ```typescript
-type BalancedPairSearchState = LoopedIndexOfAnchoredSearchState & {
+type BalancedPairSearchState = StringAnchorSearchState & {
   /** Stream index of the opening delimiter whose pair is being balanced, or -1 */
   pairStart: number;
   /** Number of opening delimiters currently awaiting a closing delimiter */
@@ -155,7 +155,7 @@ Match reported: { isMatch: true, content: "((inner) outer)", streamIndices: [7, 
 
 ## Performance Characteristics
 
-`BalancedPairSearchStrategy` inherits the smart partial-match buffering of `LoopedIndexOfAnchoredSearchStrategy`. Counting nesting adds a linear scan of each new match increment to count opening delimiters, which is proportional to match content size rather than stream size.
+`BalancedPairSearchStrategy` inherits the smart partial-match buffering of `StringAnchorSearchStrategy`. Counting nesting adds a linear scan of each new match increment to count opening delimiters, which is proportional to match content size rather than stream size.
 
 | Scenario                         | Characteristic                                                      |
 | -------------------------------- | ------------------------------------------------------------------- |

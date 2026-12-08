@@ -15,18 +15,19 @@ import type { SlotTreeNode, TextSlotNode } from "./slot-tree/types.ts";
 import { LivePermits, SlotPermit, type EngineSlot, type EngineSlotNode } from "./slot-permit.ts";
 import { TransformEngineBase } from "../transform-engine-base.ts";
 import { AsyncChildQueue } from "./slot-tree/async-child-queue.ts";
-import { validateWholeNumberAtLeast } from "../../search-strategies/buffer-guard.ts";
-import joinText from "../../search-strategies/join-text.ts";
+import { validateWholeNumberAtLeast } from "../../number-validation.ts";
+import joinText from "../../join-text.ts";
 import { Nested } from "./nested.ts";
 import { SLOT_KIND } from "./slot-tree/constants.ts";
-import { closeAbandoned, ignore } from "../abandon.ts";
+import { closeAbandoned } from "../close-abandoned.ts";
+import { ignore } from "../ignore.ts";
 import { failedFromAbortOf } from "../abort-reason.ts";
 import { cancellableForAwait, cancellableRead, type CancellableRead } from "../cancellable-read.ts";
 import {
   acceptsBytes,
   replacementPieceForwarder,
   type ReplacementPieceForwarder
-} from "../replacement-pieces.ts";
+} from "../replacement-pieces/index.ts";
 
 /**
  * Extension of {@link ReplacementContext} specific to the lookahead engine.

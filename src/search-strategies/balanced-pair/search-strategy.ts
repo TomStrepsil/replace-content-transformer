@@ -1,15 +1,15 @@
 import {
   acceptMatch,
   type AnchorOptions,
-  type LoopedIndexOfAnchoredSearchState,
-  LoopedIndexOfAnchoredSearchStrategy
-} from "../looped-indexOf-anchored/search-strategy.js";
+  type StringAnchorSearchState,
+  StringAnchorSearchStrategy
+} from "../string-anchor/search-strategy.js";
 import type { BufferGuardOptions, MatchSink, SearchStrategy } from "../types.js";
 
 declare const balancedPairSearchStateBrand: unique symbol;
 
 /** Per-stream state for {@link BalancedPairSearchStrategy}, internal to it. */
-export type BalancedPairSearchState = LoopedIndexOfAnchoredSearchState & {
+export type BalancedPairSearchState = StringAnchorSearchState & {
   readonly [balancedPairSearchStateBrand]?: never;
   /** Stream index of the opening delimiter whose pair is being balanced, or -1 @internal */
   pairStart: number;
@@ -49,7 +49,7 @@ export type BalancedPairSearchState = LoopedIndexOfAnchoredSearchState & {
  * ```
  */
 export class BalancedPairSearchStrategy implements SearchStrategy<BalancedPairSearchState> {
-  private readonly anchorStrategy: LoopedIndexOfAnchoredSearchStrategy;
+  private readonly anchorStrategy: StringAnchorSearchStrategy;
   private readonly opening: string;
 
   /**
@@ -63,7 +63,7 @@ export class BalancedPairSearchStrategy implements SearchStrategy<BalancedPairSe
       ...options,
       [acceptMatch]: (state, pairStart, searched) => this.updateNestingLevel(state, pairStart, searched) === 0
     };
-    this.anchorStrategy = new LoopedIndexOfAnchoredSearchStrategy([opening, closing], anchorOptions);
+    this.anchorStrategy = new StringAnchorSearchStrategy([opening, closing], anchorOptions);
   }
 
   createState(): BalancedPairSearchState {

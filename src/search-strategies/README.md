@@ -2,11 +2,11 @@
 
 This directory contains search strategies for finding and matching patterns in streaming content. Each strategy handles patterns that may span chunk boundaries.
 
-These strategies have been chosen from an array of alternatives (see [benchmarking](#-benchmark-strategies)). The "string anchor" is 1.3–2.7x faster than the regex strategy on the same patterns in the algorithm benchmarks, and about 30x with 16 KB chunks and no matches, so should be preferred unless more complex matching is required. See [why it uses smart buffering](./looped-indexOf-anchored/README.md#why-smart-buffering).
+These strategies have been chosen from an array of alternatives (see [benchmarking](#-benchmark-strategies)). The "string anchor" is 1.3–2.7x faster than the regex strategy on the same patterns in the algorithm benchmarks, and about 30x with 16 KB chunks and no matches, so should be preferred unless more complex matching is required. See [why it uses smart buffering](./string-anchor/README.md#why-smart-buffering).
 
 ## 🪝 String Anchor (N-Token Sequential Matching)
 
-**[looped-indexOf-anchored](./looped-indexOf-anchored/README.md)** - Exported as `StringAnchorSearchStrategy`
+**[`StringAnchorSearchStrategy`](./string-anchor/README.md)** - a looped `indexOf` over anchors
 
 Single or Multiple-token sequential matching using smart buffering (only when the tail of a chunk might be the prefix of a match). Uses native `indexOf` for fast exact string matching. Ideal for matching patterns like `{replace me}`, `[START]...[END]` or more complex multi-delimiter sequences.
 

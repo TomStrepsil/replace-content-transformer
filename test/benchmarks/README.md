@@ -109,7 +109,7 @@ A deterministic report (`npm run bench:regex-shapes:report`) accompanies the tim
 
 ### Partial Match Length Benchmarks
 
-What [`partialMatchLength`](../../src/search-strategies/looped-indexOf-anchored/partial-match-length.ts), the check `StringAnchorSearchStrategy` makes at the end of each chunk for a partial first anchor, costs at each window size, the last `anchor.length - 1` characters:
+What [`partialMatchLength`](../../src/search-strategies/string-anchor/partial-match-length.ts), the check `StringAnchorSearchStrategy` makes at the end of each chunk for a partial first anchor, costs at each window size, the last `anchor.length - 1` characters:
 
 ```bash
 npm run bench:partial-match-length       # Node
@@ -124,7 +124,7 @@ Each window size runs in a process of its own: on JavaScriptCore, a check that h
 
 ### Join Text Benchmarks
 
-What [`joinText`](../../src/search-strategies/join-text.ts) saves on each runtime, and what pausing a search at every match costs each strategy:
+What [`joinText`](../../src/join-text.ts) saves on each runtime, and what pausing a search at every match costs each strategy:
 
 ```bash
 npm run bench:join-text       # Node

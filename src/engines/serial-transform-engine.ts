@@ -6,17 +6,18 @@ import type {
   Utf8Bytes
 } from "./types.ts";
 import { TransformEngineBase } from "./transform-engine-base.ts";
-import { closeAbandoned, ignore } from "./abandon.ts";
+import { closeAbandoned } from "./close-abandoned.ts";
+import { ignore } from "./ignore.ts";
 import { failedFromAbortOf } from "./abort-reason.ts";
 import { cancellableRead, type CancellableRead } from "./cancellable-read.ts";
-import joinText from "../search-strategies/join-text.ts";
+import joinText from "../join-text.ts";
 import type { MatchSink, SearchStrategy, StreamIndices } from "../search-strategies/types.ts";
 import {
   acceptsBytes,
   isUtf8Bytes,
   replacementPieceForwarder,
   type ReplacementPieceForwarder
-} from "./replacement-pieces.ts";
+} from "./replacement-pieces/index.ts";
 
 type ReplacementPiece = string | Utf8Bytes;
 type SyncReplacement = ReplacementPiece | Iterable<ReplacementPiece>;

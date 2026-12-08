@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { LoopedIndexOfAnchoredSearchStrategy } from "./search-strategy.js";
+import { StringAnchorSearchStrategy } from "./search-strategy.js";
 import { searchStrategyFactory } from "../../search-strategy-factory.js";
 import { BalancedPairSearchStrategy } from "../balanced-pair/search-strategy.js";
 import type { BufferGuardOptions, MatchSink } from "../types.js";
@@ -24,9 +24,9 @@ import {
 
 const WORK_PER_CODE_UNIT = 8;
 
-describe("LoopedIndexOfAnchoredSearchStrategy", () => {
+describe("StringAnchorSearchStrategy", () => {
   it("should match single token", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{"]);
+    const strategy = new StringAnchorSearchStrategy(["{{"]);
     const state = strategy.createState();
 
     const results = processChunkResults(strategy, "before {{ after", state);
@@ -41,7 +41,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should match anchor sequence in single chunk", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     const results = processChunkResults(strategy, "before {{name}} after", state);
@@ -56,7 +56,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should handle match split across chunks (start token)", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     const results = [
@@ -73,7 +73,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should handle match split across chunks (end token)", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     const results = [
@@ -91,7 +91,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should handle no matches with smart buffering", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     const results = [
@@ -108,7 +108,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should avoid unnecessary buffering when no partial match", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     // Process first chunk - ends with 'a', not '{', so no buffering
@@ -122,7 +122,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should buffer when partial match detected", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     // Process chunk ending with partial match
@@ -136,7 +136,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should handle false starts", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     const results = [
@@ -154,7 +154,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should handle multiple consecutive matches", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     const results = [
@@ -171,7 +171,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should handle three-token anchor sequence", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy([
+    const strategy = new StringAnchorSearchStrategy([
       "<",
       "{{",
       "}}",
@@ -193,7 +193,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   });
 
   it("should handle incomplete match at end", () => {
-    const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+    const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
     const state = strategy.createState();
 
     const results = [
@@ -224,7 +224,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
       ["a partial first anchor after a false start", ["<esi:include", "/>"], "text <<esi:inc", Infinity, "<esi:inc"],
       ["a partial short first anchor after a false start", ["<%=", "%>"], "text <<", Infinity, "<"]
     ])("holds %s", (_label, needles, chunk, stopAt, held) => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(needles);
+      const strategy = new StringAnchorSearchStrategy(needles);
       const state = strategy.createState();
 
       strategy.processChunk(chunk, state, stoppingAt(stopAt));
@@ -233,7 +233,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
     });
 
     it("holds a match continued from an earlier chunk", () => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+      const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
       const state = strategy.createState();
       processChunkResults(strategy, "{{", state);
 
@@ -245,7 +245,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
 
   describe("stream offset tracking", () => {
     it("should track correct indices across chunk boundaries", () => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+      const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
       const state = strategy.createState();
 
       const results1 = processChunkResults(strategy, "prefix {", state);
@@ -259,7 +259,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
     });
 
     it("should track indices across multiple chunks with no matches initially", () => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+      const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
       const state = strategy.createState();
 
       const results1 = processChunkResults(strategy, "chunk1 no matches ", state);
@@ -273,7 +273,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
     });
 
     it("should reset offset on createState", () => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+      const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
  
       const state1 = strategy.createState();
       const [match1] = processChunkResults(strategy, "{{m1}}", state1);
@@ -285,7 +285,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
     });
 
     it("should reset streamOffset on flush for state reuse", () => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+      const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
       const state = strategy.createState();
 
       // Stream 1
@@ -302,7 +302,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
     });
 
     it("should handle indices correctly with buffered partial matches", () => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+      const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
       const state = strategy.createState();
 
       // First chunk ends with partial match
@@ -320,7 +320,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
 
   describe("matchToString", () => {
     it("returns the matched string unchanged", () => {
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+      const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
       const state = strategy.createState();
       const results = processChunkResults(strategy, "before {{token}} after", state);
       const match = results.find((r) => r.isMatch)!;
@@ -339,14 +339,14 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
     it.each(emptyNeedleCases)(
       "rejects %s",
       (_label, needles, index) => {
-        expect(() => new LoopedIndexOfAnchoredSearchStrategy(needles)).toThrow(
+        expect(() => new StringAnchorSearchStrategy(needles)).toThrow(
           `empty anchors are not supported (index ${index})`
         );
       }
     );
 
     it("rejects an empty anchor list, which would otherwise fail with an unrelated TypeError on first use", () => {
-      expect(() => new LoopedIndexOfAnchoredSearchStrategy([])).toThrow(
+      expect(() => new StringAnchorSearchStrategy([])).toThrow(
         "at least one anchor is required"
       );
     });
@@ -354,7 +354,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
     it.each([[["a"]], [["{{", "}}"]], [["a", "b", "c"]]])(
       "accepts %s",
       (needles) => {
-        expect(() => new LoopedIndexOfAnchoredSearchStrategy(needles)).not.toThrow();
+        expect(() => new StringAnchorSearchStrategy(needles)).not.toThrow();
       }
     );
 
@@ -379,7 +379,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
 
     it("copies the needle list, so mutating the caller's array cannot reintroduce an empty anchor", () => {
       const needles = ["a"];
-      const strategy = new LoopedIndexOfAnchoredSearchStrategy(needles);
+      const strategy = new StringAnchorSearchStrategy(needles);
       needles[0] = "";
 
       const state = strategy.createState();
@@ -396,7 +396,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   describe("bordered anchors at a chunk boundary", () => {
     const run = (needles: string[], chunks: string[]) =>
       collectSearchStrategyResults(
-        new LoopedIndexOfAnchoredSearchStrategy(needles),
+        new StringAnchorSearchStrategy(needles),
         chunks
       );
 
@@ -488,7 +488,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
   describe("resuming mid-match", () => {
     const matchesOf = (needles: string[], chunks: string[]) => {
       const { results, output } = collectSearchStrategyResults(
-        new LoopedIndexOfAnchoredSearchStrategy(needles),
+        new StringAnchorSearchStrategy(needles),
         chunks
       );
       return { matches: results.filter(({ isMatch }) => isMatch), output };
@@ -530,7 +530,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
       const needles = [..."a".repeat(4096), "b"];
       const input = "a".repeat(4096);
       const work = indexOfWork(() =>
-        heldWhileDriving(new LoopedIndexOfAnchoredSearchStrategy(needles), [...input])
+        heldWhileDriving(new StringAnchorSearchStrategy(needles), [...input])
       );
 
       expect(work).toBeLessThan(WORK_PER_CODE_UNIT * input.length);
@@ -539,10 +539,10 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
 
   describe("stopping early", () => {
     it.each([
-      ["with an anchor pair", new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]), "a{{x}}b{{y}}{{z"],
-      ["with a three-anchor sequence", new LoopedIndexOfAnchoredSearchStrategy(["<", "-", ">"]), "<-><a-b>c<-"],
-      ["with a bordered anchor", new LoopedIndexOfAnchoredSearchStrategy(["aba"]), "xababaxaba"],
-      ["with an over-long match", new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"], { maxBufferLength: 6 }), "{{abcd}}{{x}}{{y"]
+      ["with an anchor pair", new StringAnchorSearchStrategy(["{{", "}}"]), "a{{x}}b{{y}}{{z"],
+      ["with a three-anchor sequence", new StringAnchorSearchStrategy(["<", "-", ">"]), "<-><a-b>c<-"],
+      ["with a bordered anchor", new StringAnchorSearchStrategy(["aba"]), "xababaxaba"],
+      ["with an over-long match", new StringAnchorSearchStrategy(["{{", "}}"], { maxBufferLength: 6 }), "{{abcd}}{{x}}{{y"]
     ] as const)(
       "leaves whatever it has not reported for flush, at whichever match it stops, and carries on from there, %s",
       (_label, strategy, input) => {
@@ -574,7 +574,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
 
   describe("buffer guard", () => {
     const create = (needles: string[]) => (options: BufferGuardOptions) =>
-      new LoopedIndexOfAnchoredSearchStrategy(needles, options);
+      new StringAnchorSearchStrategy(needles, options);
 
     it.each([
       ["a match at the limit", ["{{", "}}"], 8, "a{{1234}}b", [asText("a"), asMatch("{{1234}}"), asText("b")], 0],
@@ -631,7 +631,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
       const input = (length: number) => `{{${"x".repeat(length - 4)}}}`;
       const matchesIn = (haystack: string) =>
         collectSearchStrategyResults(
-          new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]),
+          new StringAnchorSearchStrategy(["{{", "}}"]),
           [haystack]
         ).results.filter(({ isMatch }) => isMatch).length;
 
@@ -641,7 +641,7 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
 
     it("lets output through after an unclosed first anchor followed by 16 MiB, holding no more than the limit", () => {
       const { longestHeld, reportedBeforeLastChunk } = heldWhileDriving(
-        new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]),
+        new StringAnchorSearchStrategy(["{{", "}}"]),
         chunksOf(`{{${"x".repeat(16 * 1024 * 1024)}`, 16 * 1024)
       );
 

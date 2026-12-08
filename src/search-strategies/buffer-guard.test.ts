@@ -1,4 +1,4 @@
-import bufferGuard, { validateAtLeast } from "./buffer-guard.js";
+import bufferGuard from "./buffer-guard.js";
 
 describe("bufferGuard", () => {
   it("defaults maxBufferLength to 64 Ki code units", () => {
@@ -52,13 +52,5 @@ describe("bufferGuard", () => {
     it("never cuts a surrogate pair in two", () => {
       expect(bufferGuard({ maxBufferLength: 2 }).release("a😀b", 0)).toBe(3);
     });
-  });
-});
-
-describe("validateAtLeast", () => {
-  it("names the option, the minimum and the value received", () => {
-    expect(() => validateAtLeast("factor", 0.5, 1)).toThrow(
-      "factor must be a number of at least 1 (or Infinity), received 0.5"
-    );
   });
 });
