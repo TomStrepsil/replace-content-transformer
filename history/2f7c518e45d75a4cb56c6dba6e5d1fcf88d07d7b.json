@@ -1,0 +1,327 @@
+{
+  "schemaVersion": 1,
+  "commit": {
+    "sha": "2f7c518e45d75a4cb56c6dba6e5d1fcf88d07d7b",
+    "parent": "69b99a0744fcdd366e8f2f8afd5dba168047ac1c",
+    "position": 56,
+    "date": "2026-10-14T20:52:38+01:00",
+    "subject": "[68] Add `LeanRegexSearchStrategy`, taking a `PartialMatchRegExp` built from `regex-partial-match/core` (#89)",
+    "version": "3.0.2",
+    "era": "v2–v3",
+    "pr": 89
+  },
+  "image": {
+    "node": "24.20.0",
+    "valgrind": "3.26.0-0codspeed14",
+    "context": "1911f2f5a62ef658cd6f942faa6e7bc7d3400326b1ed70f4bfc4ed344793e64a",
+    "arch": "arm64"
+  },
+  "harness": "3850ed7467b7cb56872a9424ee48ccd6e4a602de1469497ca6fd19c7e0ce6d40",
+  "machine": {
+    "cpu": "unknown",
+    "cores": 4,
+    "arch": "arm64",
+    "platform": "linux"
+  },
+  "measuredAt": "2026-12-08T12:39:24.657Z",
+  "results": [
+    {
+      "subject": "api/string-anchor/web-text-transformer/serial",
+      "scenario": "64 B chunks",
+      "shortStream": false,
+      "cycles": 13062136738,
+      "instructions": 52226640
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer/serial",
+      "scenario": "1 KiB chunks",
+      "shortStream": false,
+      "cycles": 4727614547,
+      "instructions": 18699594
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer/serial",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 4186943971,
+      "instructions": 16523053
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer/serial",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 241503763,
+      "instructions": 1074927
+    },
+    {
+      "subject": "api/regex/web-text-transformer/serial",
+      "scenario": "64 B chunks",
+      "shortStream": false,
+      "cycles": 13938110929,
+      "instructions": 56313631
+    },
+    {
+      "subject": "api/regex/web-text-transformer/serial",
+      "scenario": "1 KiB chunks",
+      "shortStream": false,
+      "cycles": 5370793856,
+      "instructions": 21780815
+    },
+    {
+      "subject": "api/regex/web-text-transformer/serial",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 4813275158,
+      "instructions": 19536270
+    },
+    {
+      "subject": "api/regex/web-text-transformer/serial",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 255090043,
+      "instructions": 1130741
+    },
+    {
+      "subject": "api/balanced-pair/web-text-transformer/serial",
+      "scenario": "64 B chunks",
+      "shortStream": false,
+      "cycles": 13953062019,
+      "instructions": 55829496
+    },
+    {
+      "subject": "api/balanced-pair/web-text-transformer/serial",
+      "scenario": "1 KiB chunks",
+      "shortStream": false,
+      "cycles": 5344938744,
+      "instructions": 21123673
+    },
+    {
+      "subject": "api/balanced-pair/web-text-transformer/serial",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 4792174157,
+      "instructions": 18889278
+    },
+    {
+      "subject": "api/balanced-pair/web-text-transformer/serial",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 259202733,
+      "instructions": 1155593
+    },
+    {
+      "subject": "api/string-anchor/node-transform/serial",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 3174584476,
+      "instructions": 13352048
+    },
+    {
+      "subject": "api/string-anchor/node-transform/serial",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 78810254,
+      "instructions": 342871
+    },
+    {
+      "subject": "api/regex/node-transform/serial",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 3827521467,
+      "instructions": 16491574
+    },
+    {
+      "subject": "api/regex/node-transform/serial",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 97895358,
+      "instructions": 424683
+    },
+    {
+      "subject": "api/balanced-pair/node-transform/serial",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 3771532558,
+      "instructions": 15693981
+    },
+    {
+      "subject": "api/balanced-pair/node-transform/serial",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 81296507,
+      "instructions": 352852
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer/lookahead",
+      "scenario": "64 B chunks",
+      "shortStream": false,
+      "cycles": 23349378024,
+      "instructions": 96335406
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer/lookahead",
+      "scenario": "1 KiB chunks",
+      "shortStream": false,
+      "cycles": 13405379712,
+      "instructions": 55962927
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer/lookahead",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 12774069215,
+      "instructions": 53385195
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer/lookahead",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 335643898,
+      "instructions": 1494370
+    },
+    {
+      "subject": "api/string-anchor/node-transform/lookahead",
+      "scenario": "16 KiB chunks",
+      "shortStream": false,
+      "cycles": 8750507341,
+      "instructions": 37855748
+    },
+    {
+      "subject": "api/string-anchor/node-transform/lookahead",
+      "scenario": "short stream",
+      "shortStream": true,
+      "cycles": 105889792,
+      "instructions": 458649
+    }
+  ],
+  "gaps": [
+    {
+      "subject": "api/string-anchor/web-transformer/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/regex/web-transformer/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/balanced-pair/web-transformer/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer-decoded/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/regex/web-text-transformer-decoded/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/balanced-pair/web-text-transformer-decoded/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-transformer-encoded/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/regex/web-transformer-encoded/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/balanced-pair/web-transformer-encoded/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-stream/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/regex/web-stream/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/balanced-pair/web-stream/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-text-stream/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/regex/web-text-stream/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/balanced-pair/web-text-stream/serial",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/node-transform/serial",
+      "scenario": "64 B chunks",
+      "reason": "invalid",
+      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+    },
+    {
+      "subject": "api/string-anchor/node-transform/serial",
+      "scenario": "1 KiB chunks",
+      "reason": "invalid",
+      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+    },
+    {
+      "subject": "api/regex/node-transform/serial",
+      "scenario": "64 B chunks",
+      "reason": "invalid",
+      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+    },
+    {
+      "subject": "api/regex/node-transform/serial",
+      "scenario": "1 KiB chunks",
+      "reason": "invalid",
+      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+    },
+    {
+      "subject": "api/balanced-pair/node-transform/serial",
+      "scenario": "64 B chunks",
+      "reason": "invalid",
+      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+    },
+    {
+      "subject": "api/balanced-pair/node-transform/serial",
+      "scenario": "1 KiB chunks",
+      "reason": "invalid",
+      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+    },
+    {
+      "subject": "api/string-anchor/web-transformer/lookahead",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-text-transformer-decoded/lookahead",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-transformer-encoded/lookahead",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-stream/lookahead",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/web-text-stream/lookahead",
+      "reason": "new"
+    },
+    {
+      "subject": "api/string-anchor/node-transform/lookahead",
+      "scenario": "64 B chunks",
+      "reason": "invalid",
+      "detail": "on the base: 64 B chunks: the timed run's output isn't the document with every {{name}} replaced"
+    },
+    {
+      "subject": "api/string-anchor/node-transform/lookahead",
+      "scenario": "1 KiB chunks",
+      "reason": "invalid",
+      "detail": "on the base: 1 KiB chunks: the timed run's output isn't the document with every {{name}} replaced"
+    }
+  ]
+}
