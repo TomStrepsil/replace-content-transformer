@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fixed `RegexSearchStrategy` and `LeanRegexSearchStrategy` returning held-back content twice from `flush` after a chunk's scan throws, such as on a stack overflow from a very long candidate
+- Search strategies no longer allocate a closure for each chunk, and `StringAnchorSearchStrategy` and `BalancedPairSearchStrategy` report each match to the engine without extra calls, removing most of a slowdown added after [4.1.0](#410---2026-11-24)
 
 ## [4.1.0] - 2026-11-24
 

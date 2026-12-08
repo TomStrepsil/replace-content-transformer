@@ -10,7 +10,7 @@ declare const anchorSearchStateBrand: unique symbol;
 export type LoopedIndexOfAnchoredSearchState = {
   readonly [anchorSearchStateBrand]?: never;
   /** Content received but not yet reported, and its position in the stream @internal */
-  held: Readonly<HeldText>;
+  held: HeldText;
   /** Index of the current needle being matched in a multi-needle sequence @internal */
   currentNeedleIndex: number;
   /** Length of the held partial match already consumed by earlier anchors @internal */
@@ -72,7 +72,7 @@ export class LoopedIndexOfAnchoredSearchStrategy
     state: LoopedIndexOfAnchoredSearchState,
     sink: MatchSink
   ): undefined {
-    state.held.scan(haystack, sink, () => this.scan(state));
+    state.held.scan(haystack, sink, this.scan, this, state);
   }
 
   flush(state: LoopedIndexOfAnchoredSearchState): string {
@@ -88,17 +88,19 @@ export class LoopedIndexOfAnchoredSearchStrategy
   private rejects(
     accept: AcceptMatch<LoopedIndexOfAnchoredSearchState>,
     state: LoopedIndexOfAnchoredSearchState,
+    matchStart: number,
     searchedFrom: number,
     to: number
   ): boolean {
     const { held } = state;
-    return !accept(state, held.streamIndex(held.reportedTo), held.text.slice(searchedFrom, to));
+    return !accept(state, held.streamIndex(matchStart), held.text.slice(searchedFrom, to));
   }
 
-  private scan(state: LoopedIndexOfAnchoredSearchState): void {
+  private scan(state: LoopedIndexOfAnchoredSearchState, sink: MatchSink): void {
     const { held } = state;
     const { text } = held;
     const length = text.length;
+    let reported = 0;
     let position = state.matchConsumedLength;
     state.matchConsumedLength = 0;
     for (;;) {
@@ -107,22 +109,30 @@ export class LoopedIndexOfAnchoredSearchStrategy
       if (state.currentNeedleIndex === 0) {
         index = text.indexOf(currentNeedle, position);
         if (index === -1) {
-          held.reportText(length - partialMatchLength(text, currentNeedle, length - position));
+          const to = length - partialMatchLength(text, currentNeedle, length - position);
+          if (to === reported) return;
+          held.reportedTo = to;
+          sink.reportText(text.slice(reported, to));
           return;
         }
-        held.reportText(index);
+        if (index !== reported) {
+          const from = reported;
+          held.reportedTo = reported = index;
+          sink.reportText(text.slice(from, index));
+        }
       } else {
-        const limit = held.reportedTo + this.guard.maxBufferLength;
+        const limit = reported + this.guard.maxBufferLength;
         const window = limit < length ? text.slice(0, limit) : text;
         index = window.indexOf(currentNeedle, position);
         if (index === -1) {
           if (length < limit) {
-            state.matchConsumedLength = position - held.reportedTo;
+            state.matchConsumedLength = position - reported;
             return;
           }
           state.currentNeedleIndex = 0;
-          position = this.guard.release(text, held.reportedTo);
-          held.reportText(position);
+          position = this.guard.release(text, reported);
+          held.reportText(sink, position);
+          reported = position;
           continue;
         }
       }
@@ -131,11 +141,14 @@ export class LoopedIndexOfAnchoredSearchStrategy
       position = index + currentNeedle.length;
       state.currentNeedleIndex = (state.currentNeedleIndex + 1) % this.needles.length;
       if (state.currentNeedleIndex !== 0) continue;
-      if (this.acceptMatch !== undefined && this.rejects(this.acceptMatch, state, searchedFrom, position)) {
+      if (this.acceptMatch !== undefined && this.rejects(this.acceptMatch, state, reported, searchedFrom, position)) {
         state.currentNeedleIndex = this.needles.length - 1;
         continue;
       }
-      if (!held.reportMatch(text.slice(held.reportedTo, position), position)) return;
+      const from = reported;
+      held.reportedTo = reported = position;
+      const offset = held.streamOffset;
+      if (!sink.reportMatch(text.slice(from, position), [offset + from, offset + position])) return;
     }
   }
 }
