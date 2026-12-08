@@ -77,6 +77,9 @@ jobs:
     if: fromJSON(needs.plan.outputs.matrix).include[0] != null
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 360
+    permissions:
+      contents: read
+      pull-requests: read
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -113,6 +116,7 @@ jobs:
           done
         env:
           COMMITS: ${{ matrix.commits }}
+          GH_TOKEN: ${{ github.token }}
 
       - name: Upload the points
         if: always()
@@ -133,6 +137,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write
+      pull-requests: read
 
     steps:
       - name: Checkout code
@@ -191,6 +196,8 @@ jobs:
             cp -R points/history/. pages/history/
           fi
           corepack npm run bench:history -w test/benchmarks -- page --pages pages --ref origin/main
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Push gh-pages
         working-directory: pages

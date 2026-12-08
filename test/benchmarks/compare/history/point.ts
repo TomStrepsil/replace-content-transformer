@@ -48,11 +48,13 @@ export interface Point {
   gaps: Unpaired[];
 }
 
-const PR_NUMBER = /\(#(\d+)\)$/;
-
-export function withPr(commit: Omit<Commit, "pr">): Commit {
-  const pr = PR_NUMBER.exec(commit.subject)?.[1];
-  return { ...commit, ...(pr && { pr: Number(pr) }) };
+/** A commit whose simulation failed, from its `measure-failed` marker. */
+export interface Failure {
+  sha: string;
+  position: number;
+  subject: string;
+  pr?: number;
+  error: string;
 }
 
 export const sameImage = (x: Image, y: Image) => x.context === y.context && x.arch === y.arch;

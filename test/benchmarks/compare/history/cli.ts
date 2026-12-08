@@ -12,9 +12,9 @@ import { parseArgs } from "node:util";
 import { subjects as headSubjects } from "../subjects/index.ts";
 import { contextHash, dockerCpus } from "../simulation/simulator.ts";
 import { harnessHash } from "./harness.ts";
-import { changesThePackage, commitOf, firstParentCommits, fullSha, releasesOf, shardsOf } from "./commits.ts";
+import { changesThePackage, commitOf, failureOf, firstParentCommits, fullSha, prFinder, releasesOf, shardsOf } from "./commits.ts";
 import { pageOf } from "./page.ts";
-import { POINT_SCHEMA_VERSION, type Point } from "./point.ts";
+import { POINT_SCHEMA_VERSION, type Failure, type Point } from "./point.ts";
 import { simulateCommit } from "./simulate-commit.ts";
 
 const SUITE = "api";
@@ -55,11 +55,26 @@ function repositoryUrl(): string {
   return (typeof repository === "string" ? repository : repository.url).replace(/^git\+/, "").replace(/\.git$/, "");
 }
 
+/** Finds the PR that merged each commit in the package's own repository on GitHub. */
+const findPr = prFinder(new URL(repositoryUrl()).pathname.slice(1), process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN);
+
 function pointsIn(history: string): Point[] {
   if (!existsSync(history)) return [];
   return readdirSync(history)
     .filter((file) => file.endsWith(POINT) && !MARKERS.some((marker) => file.endsWith(marker)))
     .map((file) => JSON.parse(readFileSync(path.join(history, file), "utf8")) as Point);
+}
+
+/** Each commit whose simulation failed, with its error, from its marker. */
+async function failuresIn(history: string): Promise<Failure[]> {
+  if (!existsSync(history)) return [];
+  const markers = readdirSync(history).filter((file) => file.endsWith(FAILED_MARKER));
+  return Promise.all(
+    markers.map((file) => {
+      const { sha, error } = JSON.parse(readFileSync(path.join(history, file), "utf8")) as { sha: string; error: string };
+      return failureOf(repoRoot, sha, error, findPr);
+    })
+  );
 }
 
 function recorded(history: string, sha: string): boolean {
@@ -99,12 +114,13 @@ async function measure(revisions: string[], out: string): Promise<void> {
         console.error(`${sha.slice(0, 10)}: the published package is unchanged, so no point`);
         continue;
       }
+      const pr = await findPr(sha);
       console.error(`${sha.slice(0, 10)} (v${commit.version}, ${commit.era} API): simulating ${subjectIds.length} subject(s)`);
       const { image, machine, results, gaps } = await simulateCommit({ repoRoot, sha, subjectIds, jobs });
       for (const { subject, scenario, detail } of gaps.filter(({ reason }) => reason === "invalid")) {
         console.error(`${sha.slice(0, 10)}: no point for ${subject}${scenario ? `, ${scenario}` : ""}: ${detail ?? "its output was wrong"}`);
       }
-      const point: Point = { schemaVersion: POINT_SCHEMA_VERSION, commit, image, harness, machine, measuredAt: new Date().toISOString(), results, gaps };
+      const point: Point = { schemaVersion: POINT_SCHEMA_VERSION, commit: { ...commit, ...(pr && { pr }) }, image, harness, machine, measuredAt: new Date().toISOString(), results, gaps };
       record(history, sha, POINT, point);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -114,9 +130,10 @@ async function measure(revisions: string[], out: string): Promise<void> {
   }
 }
 
-function page(): void {
+async function page(): Promise<void> {
   const pages = fromInvocation(requireOption("pages"));
-  const html = pageOf(pointsIn(path.join(pages, HISTORY)), { releases: releasesOf(repoRoot, values.ref), repository: repositoryUrl() });
+  const history = path.join(pages, HISTORY);
+  const html = pageOf(pointsIn(history), { failures: await failuresIn(history), releases: releasesOf(repoRoot, values.ref), repository: repositoryUrl() });
   writeFileSync(path.join(pages, "index.html"), html);
 }
 
@@ -128,7 +145,7 @@ switch (command) {
     await measure(positionals, fromInvocation(requireOption("out")));
     break;
   case "page":
-    page();
+    await page();
     break;
   default:
     throw new Error(`${command ?? "no command"} isn't one of plan, measure or page`);
