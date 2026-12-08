@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { WorkerPlan, WorkerResult } from "../protocol.ts";
+import type { LoadOptions } from "../subjects/types.ts";
 import { measuredCost, type SimulatedCost } from "./callgrind.ts";
 import { MEASURED_RUN, type Optimisation } from "./runs.ts";
 
@@ -16,11 +17,12 @@ const STDERR = 2;
 const OUTPUT_TAIL_LINES = 12;
 const PROGRESS_STEPS = 10;
 
-/** One side of one scenario, to be measured in its own process. */
+/** One side of one scenario, to be measured in its own process, loading only what `load` names. */
 export interface SimulationTask {
   side: string;
   subject: string;
   scenario: string;
+  load: LoadOptions;
 }
 
 export interface Simulator {
@@ -150,7 +152,8 @@ export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; 
             simulationWorker,
             task.side,
             task.subject,
-            task.scenario
+            task.scenario,
+            JSON.stringify(task.load)
           ]);
           if (++done % step === 0 || done === tasks.length) console.error(`  ${done} of ${tasks.length} simulated`);
           try {

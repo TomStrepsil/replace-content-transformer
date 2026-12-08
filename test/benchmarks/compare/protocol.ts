@@ -1,7 +1,8 @@
 import type { Round } from "./scheduler.ts";
 import type { SimulatedCost } from "./simulation/callgrind.ts";
 import type { Machine, RuntimeName } from "./runtime.ts";
-import type { WorkCounts } from "./subjects/types.ts";
+import type { SideDirectories } from "./sides.ts";
+import type { SubjectLoad, WorkCounts } from "./subjects/types.ts";
 
 /** The base (A), a second copy of the base (A′), and the head (B). */
 export type Side = "a" | "aPrime" | "b";
@@ -22,7 +23,7 @@ export interface WallClockPlan {
 
 /** What the orchestrator asks one worker process to do. */
 export interface WorkerPlan {
-  sides: Record<Side, string>;
+  sides: SideDirectories;
   subjectIds: string[];
   /** Whether to sample allocation: once on each runtime is enough, since it doesn't vary between processes. */
   sampleAllocation: boolean;
@@ -68,6 +69,8 @@ export interface WorkerResult {
   machine: Machine;
   pairs: MeasuredPair[];
   unpaired: Unpaired[];
+  /** What a process measuring each paired subject alone needs to load, by subject id. */
+  loads: Record<string, SubjectLoad>;
 }
 
 /** A pair measured by simulation, one process per side, with optimisation off, and again with it on when that differed beyond the floor. */

@@ -10,7 +10,7 @@ import { interleave, type Measure, type Pair, type Round } from "./scheduler.ts"
 import { currentRuntime, heapProbe, machine, runtimeVersion, seededRandom } from "./runtime.ts";
 import { pairKey, type MeasuredPair, type Side, type Unpaired, type WorkerPlan, type WorkerResult } from "./protocol.ts";
 import { loadSubjects } from "./sides.ts";
-import { loadFailureOf } from "./subjects/index.ts";
+import { loadFailureOf, loadOf } from "./subjects/index.ts";
 import type { LoadedSubjects, Scenario, Subject } from "./subjects/types.ts";
 
 const SIDES: Side[] = ["a", "aPrime", "b"];
@@ -54,7 +54,9 @@ async function allocationOf(scenario: Scenario, heap: () => number): Promise<num
 }
 
 const plan: WorkerPlan = JSON.parse(readFileSync(process.argv[2], "utf8"));
-const loaded = Object.fromEntries(await Promise.all(SIDES.map(async (side) => [side, await loadSubjects(plan.sides[side])]))) as Record<
+const { ownTooling } = plan.sides;
+const optionsFor = (side: Side) => (side === "b" || !ownTooling ? {} : { ownTooling: ownTooling[side], ownCopies: ownTooling.modules });
+const loaded = Object.fromEntries(await Promise.all(SIDES.map(async (side) => [side, await loadSubjects(plan.sides[side], optionsFor(side))]))) as Record<
   Side,
   LoadedSubjects | Error
 >;
@@ -62,6 +64,7 @@ const heap = plan.sampleAllocation ? await heapProbe() : undefined;
 const hasTimeLeft = () => plan.deadline === undefined || Date.now() < plan.deadline;
 const unpaired: Unpaired[] = [];
 const candidates: { pair: Pair; measured: Omit<MeasuredPair, "rounds"> }[] = [];
+const loads: WorkerResult["loads"] = {};
 
 function absence(subject: string, side: Side, other: Subject | undefined): Unpaired {
   const subjects = loaded[side];
@@ -87,6 +90,7 @@ for (const subject of plan.subjectIds) {
     continue;
   }
   const { a, aPrime, b } = onSide as Record<Side, Subject>;
+  loads[subject] = loadOf(b);
   for (const scenario of b.scenarios) {
     const scenarios = {
       a: a.scenarios.find(({ name }) => name === scenario.name),
@@ -148,6 +152,7 @@ const result: WorkerResult = {
   version: runtimeVersion(),
   machine: machine(),
   pairs: candidates.map(({ measured }, index) => ({ ...measured, rounds: rounds[index] })),
-  unpaired
+  unpaired,
+  loads
 };
 writeFileSync(plan.output, JSON.stringify(result));

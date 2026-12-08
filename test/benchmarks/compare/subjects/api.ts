@@ -404,6 +404,7 @@ export function apiSubjects(): LoadedSubjects {
     subjects: eras.flatMap((routes) =>
       routes.flatMap(({ strategies: routed, engine, adapter }) => routed.flatMap((strategy) => subjectOf(strategy, engine, adapter)))
     ),
-    failures: entryPointFailures
+    failures: entryPointFailures,
+    ownCopies: []
   };
 }

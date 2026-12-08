@@ -41,4 +41,20 @@ export interface LoadFailure {
 export interface LoadedSubjects {
   subjects: Subject[];
   failures: LoadFailure[];
+  /** Harness modules loaded from the side's own tooling. */
+  ownCopies: string[];
+}
+
+/** The subjects one process needs: a suite, and within the algorithm suite the harness modules its subjects come from. */
+export interface SubjectLoad {
+  suite: Subject["suite"];
+  modules?: string[];
+}
+
+export interface LoadOptions {
+  /** Absent, every suite and every harness module is loaded. */
+  only?: SubjectLoad;
+  /** The side's own `test/`, built, to load the harness modules in `ownCopies` from instead of this checkout's. */
+  ownTooling?: string;
+  ownCopies?: string[];
 }

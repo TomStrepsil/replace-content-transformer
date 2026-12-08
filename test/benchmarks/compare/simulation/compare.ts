@@ -35,7 +35,10 @@ export async function simulateComparison(options: SimulationOptions): Promise<Si
     console.error("Checking each scenario on Node in the simulation image…");
     const checked = simulator.check(plan);
     const tasksFor = (pairs: { subject: string; scenario: string }[]): SimulationTask[] =>
-      pairs.flatMap(({ subject, scenario }) => [sides.a, sides.b].map((side) => ({ side, subject, scenario })));
+      pairs.flatMap(({ subject, scenario }) => [
+        { side: sides.a, subject, scenario, load: { only: checked.loads[subject], ownTooling: sides.ownTooling?.a, ownCopies: sides.ownTooling?.modules } },
+        { side: sides.b, subject, scenario, load: { only: checked.loads[subject] } }
+      ]);
     const sidesOf = <T>(costs: T[], index: number) => [costs[2 * index], costs[2 * index + 1]];
 
     console.error(`Simulating ${checked.pairs.length} pair(s) on Node with optimisation off, a process per side and scenario, ${jobs} at a time…`);
