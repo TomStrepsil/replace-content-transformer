@@ -14,7 +14,7 @@ A point is `history/<sha>.json` on the `gh-pages` branch: the commit, its API er
 
 Points come from the simulation image of [`simulation/Dockerfile`](../simulation/Dockerfile) on `ubuntu-24.04-arm`. x64 and arm64 run different machine code, so their costs don't share a scale. The image pins its base by digest, Node, valgrind, the libraries Node loads (held, so a build that would change them fails), and the V8 and valgrind flags in [`simulate.sh`](../simulation/simulate.sh). Each point records the hash of those two files, as the image is labelled with. When the hash on `main` differs from the points', the next run simulates every commit again, so the history reflects one image, never a mix. A change of image is still marked on every chart, should points from two ever sit together.
 
-Each point also records a hash of the benchmark files that shape its workload: the API drivers, the workers that run them and the simulation around them, found by following their imports from [`harness.ts`](./harness.ts)'s entries. A change to any of them simulates every commit again in the same way, so a chart never compares two workloads.
+Each point also records a hash of the benchmark files that shape its workload: the API drivers, the workers that run them and the simulation around them, found by following their imports from [`harness.ts`](./harness.ts)'s entries, and the installed `@codspeed/core` and `typescript`, which instrument the measured process and build each commit. A change to any of them simulates every commit again in the same way, so a chart never compares two workloads.
 
 ## Eras
 

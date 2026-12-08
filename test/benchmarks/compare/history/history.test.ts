@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 import type { EraName } from "../subjects/eras.ts";
 import { eraOfCommit, shardsOf } from "./commits.ts";
-import { harnessFiles } from "./harness.ts";
+import { harnessFiles, measurementPackages } from "./harness.ts";
 import { chartsOf, markersOf, pageOf, releasePoints } from "./page.ts";
 import { POINT_SCHEMA_VERSION, withPr, type Image, type Point, type PointResult } from "./point.ts";
 
@@ -96,6 +97,12 @@ describe("harnessFiles", () => {
     },
     WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS
   );
+});
+
+describe("measurementPackages", () => {
+  it("gives the installed version of the instrumentation and of the compiler that builds each commit", () => {
+    expect(measurementPackages()).toEqual({ "@codspeed/core": expect.stringMatching(/^\d+\.\d+\.\d+/), typescript: ts.version });
+  });
 });
 
 describe("withPr", () => {

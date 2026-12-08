@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { createSourceGraph } from "../select.ts";
 
@@ -11,6 +12,7 @@ const MEASUREMENT_ENTRIES = [
   "test/benchmarks/compare/simulation/simulator.ts",
   "test/benchmarks/compare/history/simulate-commit.ts"
 ];
+const MEASUREMENT_PACKAGES = ["@codspeed/core", "typescript"];
 
 /** The benchmark files that shape a point's costs: the API drivers, the workers that run them and the simulation around them, without the package they measure. */
 export function harnessFiles(repoRoot: string): string[] {
@@ -18,9 +20,16 @@ export function harnessFiles(repoRoot: string): string[] {
   return [...closure].filter((file) => file.startsWith(HARNESS_DIRECTORY)).sort();
 }
 
-/** A hash of `harnessFiles`, so points measured with a different workload aren't charted alongside each other. */
+/** The installed version of each package outside the harness that shapes a point: the instrumentation in the measured process, and the compiler that builds each commit. */
+export function measurementPackages(): Record<string, string> {
+  const require = createRequire(import.meta.url);
+  return Object.fromEntries(MEASUREMENT_PACKAGES.map((name) => [name, require(`${name}/package.json`).version as string]));
+}
+
+/** A hash of `harnessFiles` and `measurementPackages`, so points measured with a different workload aren't charted alongside each other. */
 export function harnessHash(repoRoot: string): string {
   const hash = createHash("sha256");
   for (const file of harnessFiles(repoRoot)) hash.update(file).update("\0").update(readFileSync(path.join(repoRoot, file))).update("\0");
+  for (const [name, version] of Object.entries(measurementPackages())) hash.update(`${name}@${version}\0`);
   return hash.digest("hex");
 }
