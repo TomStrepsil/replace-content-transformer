@@ -185,7 +185,7 @@ Group related cases under nested `describe` blocks named for the behaviour area 
 
 Correct behaviour shouldn't depend on where the stream happens to be split. Any new search strategy, or any fix to how one buffers across chunks, should come with a test asserting the same matches at every split of the input.
 
-The `*.property.test.ts` files check the same rule over generated haystacks, anchors or patterns, and splits, against a non-streaming reference (see [Fuzzing](../test/fuzz/README.md)). A new strategy should get one. Run `npm run test:fuzz` before merging a strategy or buffering change. It records each failure it finds in `test/fuzz/findings/`, which `npm test` replays (see [Findings](../test/fuzz/README.md#findings)).
+The `*.property.test.ts` files check the same rule over generated haystacks, anchors or patterns, and splits, against a non-streaming reference (see [Fuzzing](../test/fuzz/README.md)). A new strategy should get one. Run `npm run test:fuzz` before merging a strategy, engine, adapter or buffering change. It records each failure it finds in `test/fuzz/findings/`, which `npm test` replays (see [Findings](../test/fuzz/README.md#findings)).
 
 ### Mutation testing
 
@@ -301,7 +301,7 @@ Beyond the unit tests, a change to how the package searches, buffers or streams 
 | --- | --- | --- |
 | [`npm run bench:compare`](../test/benchmarks/compare/README.md) | Any PR that changes `src/` | Paste the summary it prints under **Performance** in the PR, and explain a regression beyond noise, or an improvement the PR claims |
 | [Performance gate](../test/benchmarks/compare/README.md#performance-gate) | Runs on every PR that changes `src/` | Fails on a regression beyond the thresholds in [`gate.json`](../test/benchmarks/compare/gate.json), on the runtimes that block. For a regression made on purpose, such as for a correctness fix, say why in the PR, and a maintainer can [accept it](../test/benchmarks/compare/README.md#performance-gate) |
-| [`npm run test:fuzz`](../test/fuzz/README.md) | Before merging a strategy, engine or buffering change | Fix or triage what it records in `test/fuzz/findings/`: an `open` finding until fixed, then a named test, or an `inherent` one with its `why`. A new strategy gets its own property file |
+| [`npm run test:fuzz`](../test/fuzz/README.md) | Before merging a strategy, engine, adapter or buffering change | Fix or triage what it records in `test/fuzz/findings/`: an `open` finding until fixed, then a named test, or an `inherent` one with its `why`. A new strategy gets its own property file |
 | [`npm run test:mutation`](#mutation-testing) | Any PR that changes `src/` | Kill each surviving mutant in the changed code with a test, or list it in the PR as equivalent, with why |
 
 The [performance history](../test/benchmarks/compare/history/README.md) needs nothing from a PR: it measures each commit that changes the package once it is on `main`.
