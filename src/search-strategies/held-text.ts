@@ -38,10 +38,15 @@ export default class HeldText<TMatch = string> {
     sink.reportText(this.text.slice(from, to));
   }
 
-  reportMatch(sink: MatchSink<TMatch>, match: TMatch, to: number): boolean {
-    const from = this.reportedTo;
+  reportMatch(sink: MatchSink<TMatch>, match: TMatch, from: number, to: number): boolean {
+    const reported = this.reportedTo;
+    if (from !== reported) {
+      this.reportedTo = from;
+      sink.reportText(this.text.slice(reported, from));
+    }
     this.reportedTo = to;
-    return sink.reportMatch(match, [this.streamOffset + from, this.streamOffset + to]);
+    const offset = this.streamOffset;
+    return sink.reportMatch(match, [offset + from, offset + to]);
   }
 
   flush(): string {

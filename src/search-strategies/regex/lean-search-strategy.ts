@@ -209,8 +209,7 @@ export class LeanRegexSearchStrategy
       held.reportText(sink, Math.min(at + codeUnitsInCodePointAt(text, at), text.length));
       return true;
     }
-    held.reportText(sink, at);
-    return held.reportMatch(sink, toStreamMatch(match, held.streamIndex(at)), at + match[0].length);
+    return held.reportMatch(sink, toStreamMatch(match, held.streamIndex(at)), at, at + match[0].length);
   }
 
   matchToString(match: StreamRegexMatch): string {
