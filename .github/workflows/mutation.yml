@@ -32,8 +32,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: reports/mutation/stryker-incremental.json
-          key: stryker-incremental-${{ github.event.pull_request.number }}-${{ github.sha }}
-          restore-keys: stryker-incremental-${{ github.event.pull_request.number }}-
+          key: stryker-incremental-${{ github.event.pull_request.number }}-${{ hashFiles('stryker.config.mjs') }}-${{ github.sha }}
+          restore-keys: stryker-incremental-${{ github.event.pull_request.number }}-${{ hashFiles('stryker.config.mjs') }}-
 
       - name: Run Stryker on the changed files
         run: corepack npm run test:mutation -- --base "origin/$BASE_REF"

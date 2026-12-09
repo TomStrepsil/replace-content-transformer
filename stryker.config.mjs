@@ -4,6 +4,7 @@ export default {
   plugins: ["@stryker-mutator/vitest-runner"],
   vitest: { configFile: "vitest.config.js" },
   coverageAnalysis: "perTest",
+  timeoutFactor: 3,
   mutate: ["src/**/*.ts", "!src/**/*.test.ts", "!src/**/*.d.ts", "!src/**/index.ts"],
   ignorePatterns: ["/*", "!/src", "!/test", "!/package.json", "!/vitest.config.js"],
   reporters: ["clear-text", "progress", "html", "json"],
