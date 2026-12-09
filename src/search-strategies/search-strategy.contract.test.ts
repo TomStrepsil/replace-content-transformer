@@ -8,7 +8,8 @@ import {
   collectSearchStrategyResults,
   collectStoppedSearchStrategyResults,
   heldWhileDriving,
-  outputWhenGuardThrows
+  outputWhenGuardThrows,
+  outputWhenSinkThrows
 } from "../../test/utilities.js";
 import { chunksOf, everySplitOf, splitsOnCodePoints } from "../../test/splits.js";
 
@@ -24,6 +25,7 @@ interface StrategyUnderContract {
     unclosedCandidate: string;
   };
   surrogateRelease: { create(options: BufferGuardOptions): Strategy; input: string };
+  sinkThrows: [label: string, strategy: Strategy, input: string][];
 }
 
 const strategiesUnderContract: StrategyUnderContract[] = [
@@ -44,7 +46,14 @@ const strategiesUnderContract: StrategyUnderContract[] = [
       candidateOfLength: (length) => `{{${"x".repeat(length - 4)}}}`,
       unclosedCandidate: "{{"
     },
-    surrogateRelease: { create: (options) => new StringAnchorSearchStrategy(["😀", "}"], options), input: "😀😀x}" }
+    surrogateRelease: { create: (options) => new StringAnchorSearchStrategy(["😀", "}"], options), input: "😀😀x}" },
+    sinkThrows: [
+      [
+        "with a candidate released past the limit",
+        new StringAnchorSearchStrategy(["{{", "}}"], { maxBufferLength: 6 }),
+        "a {{b}}{{cdefgh {"
+      ]
+    ]
   },
   {
     strategy: "BalancedPairSearchStrategy",
@@ -63,7 +72,14 @@ const strategiesUnderContract: StrategyUnderContract[] = [
       candidateOfLength: (length) => `((${"x".repeat(length - 4)}))`,
       unclosedCandidate: "(("
     },
-    surrogateRelease: { create: (options) => new BalancedPairSearchStrategy("😀", ")", options), input: "😀😀x)" }
+    surrogateRelease: { create: (options) => new BalancedPairSearchStrategy("😀", ")", options), input: "😀😀x)" },
+    sinkThrows: [
+      [
+        "with a candidate released past the limit",
+        new BalancedPairSearchStrategy("(", ")", { maxBufferLength: 5 }),
+        "a (b)(cdefgh ("
+      ]
+    ]
   },
   {
     strategy: "RegexSearchStrategy",
@@ -82,11 +98,19 @@ const strategiesUnderContract: StrategyUnderContract[] = [
       candidateOfLength: (length) => `${"x".repeat(length)} `,
       unclosedCandidate: ""
     },
-    surrogateRelease: { create: (options) => new RegexSearchStrategy(/😀[^}]*\}/u, options), input: "😀😀x}" }
+    surrogateRelease: { create: (options) => new RegexSearchStrategy(/😀[^}]*\}/u, options), input: "😀😀x}" },
+    sinkThrows: [
+      [
+        "with a candidate released past the limit",
+        new RegexSearchStrategy(/\{\{[^{}]*\}\}/, { maxBufferLength: 6 }),
+        "a {{b}}{{cdefgh {"
+      ],
+      ["with no limit reached", new RegexSearchStrategy(/\{\{[^{}]*\}\}/), "a {{b}}{{cdefgh {"]
+    ]
   }
 ];
 
-describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, surrogateRelease }) => {
+describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, surrogateRelease, sinkThrows }) => {
   describe("stopping early", () => {
     it.each(stoppingEarly)(
       "leaves whatever it has not reported for flush, at whichever match it stops, and carries on from there, %s",
@@ -103,6 +127,19 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
             expect(stopped).toBe(true);
             expect(output, `${chunks.join("|")} after ${limit}`).toBe(input);
           }
+        }
+      }
+    );
+  });
+
+  describe("a sink that throws", () => {
+    it.each(sinkThrows)(
+      "holds only what it has not given the sink, whichever call of the sink throws, %s",
+      (_label, strategy, input) => {
+        for (let throwAt = 0; ; throwAt++) {
+          const { threw, output } = outputWhenSinkThrows(strategy, input, throwAt);
+          expect(output, `throwing at call ${throwAt}`).toBe(input);
+          if (!threw) break;
         }
       }
     );
