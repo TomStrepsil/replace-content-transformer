@@ -716,6 +716,33 @@ function mockAsyncEngine() {
   } satisfies TransformEngine;
 }
 
+type MockEngine = ReturnType<typeof mockSyncEngine> | ReturnType<typeof mockAsyncEngine>;
+
+const mockEngineKinds = [
+  {
+    engineKind: "that completes each call synchronously",
+    mockEngine: () => {
+      const engine = mockSyncEngine();
+      return {
+        engine: engine as MockEngine,
+        onWrite: (act: (chunk: string) => void) => engine.write.mockImplementation(act),
+        onEnd: (act: () => void) => engine.end.mockImplementation(act)
+      };
+    }
+  },
+  {
+    engineKind: "that returns a Promise",
+    mockEngine: () => {
+      const engine = mockAsyncEngine();
+      return {
+        engine: engine as MockEngine,
+        onWrite: (act: (chunk: string) => void) => engine.write.mockImplementation(async (chunk) => act(chunk)),
+        onEnd: (act: () => void) => engine.end.mockImplementation(async () => act())
+      };
+    }
+  }
+];
+
 function textWrittenTo(engine: { write: { mock: { calls: [string][] } } }) {
   return engine.write.mock.calls.map(([chunk]) => chunk).join("");
 }
@@ -784,6 +811,7 @@ export {
   largeReplacementEngines,
   largeReplacementFor,
   mockAsyncEngine,
+  mockEngineKinds,
   mockSearchStrategy,
   mockSearchStrategyFactory,
   mockSyncEngine,

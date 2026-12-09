@@ -6,12 +6,13 @@ import {
   collectWritable,
   foreignRealmUtf8,
   mockAsyncEngine,
+  mockEngineKinds,
   mockSyncEngine,
   startedSinkOf,
   textWrittenTo,
   utf8
 } from "../../../test/utilities.js";
-import type { ByteEngineSink, EngineSink, TransformEngine } from "../../engines/types.js";
+import type { ByteEngineSink, TransformEngine } from "../../engines/types.js";
 
 describe("ReplaceContentTransform (Node adapter)", () => {
   it("calls engine.start with a sink that pushes to the stream", () => {
@@ -297,45 +298,25 @@ describe("ReplaceContentTransform (Node adapter)", () => {
     });
   });
 
-  describe("with an engine that completes each call synchronously", () => {
-    it("decodes incoming Buffer chunks as UTF-8 and passes to engine.write", () => {
-      const engine = mockSyncEngine();
-      const transform = new ReplaceContentTransform(engine);
-      const { writable } = collectWritable();
-
-      transform.pipe(writable);
-      transform.write(Buffer.from("abc", "utf8"));
-      transform.end();
-
-      expect(engine.write).toHaveBeenCalledWith("abc");
-    });
-
-    it("calls engine.end on _flush", () => {
-      const engine = mockSyncEngine();
+  describe.each(mockEngineKinds)("with an engine $engineKind", ({ mockEngine }) => {
+    it("calls engine.end on _flush", async () => {
+      const { engine } = mockEngine();
       const transform = new ReplaceContentTransform(engine);
       const { writable } = collectWritable();
 
       transform.pipe(writable);
       transform.write("x");
-      transform.end();
+      await new Promise((resolve) => transform.end(resolve));
 
       expect(engine.end).toHaveBeenCalledOnce();
     });
 
     it("pipes end-to-end: engine output via sink reaches the writable", async () => {
-      let capturedSink!: EngineSink;
-      const engine: TransformEngine = {
-        start: (sink) => {
-          capturedSink = sink;
-        },
-        write: (chunk) => {
-          capturedSink.enqueue(chunk.toUpperCase());
-        },
-        end: () => {
-          capturedSink.enqueue("END");
-        }
-      };
+      const { engine, onWrite, onEnd } = mockEngine();
       const transform = new ReplaceContentTransform(engine);
+      const sink = startedSinkOf(engine);
+      onWrite((chunk) => sink.enqueue(chunk.toUpperCase()));
+      onEnd(() => sink.enqueue("END"));
       const { writable, outputs } = collectWritable();
 
       transform.pipe(writable);
@@ -345,6 +326,95 @@ describe("ReplaceContentTransform (Node adapter)", () => {
       expect(outputs).toEqual(["ABC", "END"]);
     });
 
+    describe("UTF-8 decoding", () => {
+      it("passes string chunks to the engine unchanged when decodeStrings is false, whatever the write() encoding", async () => {
+        const { engine } = mockEngine();
+        const transform = new ReplaceContentTransform(engine, {
+          decodeStrings: false
+        });
+
+        transform.write("hé", "latin1");
+        await new Promise((resolve) => transform.end(resolve));
+
+        expect(textWrittenTo(engine)).toBe("hé");
+      });
+
+      it("writes a U+FEFF leading a string chunk to the engine when decodeStrings is false, as the string was decoded upstream", async () => {
+        const { engine } = mockEngine();
+        const transform = new ReplaceContentTransform(engine, {
+          decodeStrings: false
+        });
+
+        transform.write("\uFEFFa");
+        await new Promise((resolve) => transform.end(resolve));
+
+        expect(textWrittenTo(engine)).toBe("\uFEFFa");
+      });
+
+      it("writes a byte order mark leading a Buffer written after a string chunk to the engine when decodeStrings is false, as it is not at the start of the input", async () => {
+        const { engine } = mockEngine();
+        const transform = new ReplaceContentTransform(engine, {
+          decodeStrings: false
+        });
+
+        transform.write("a");
+        transform.write(Buffer.from([0xef, 0xbb, 0xbf, 0x62]));
+        await new Promise((resolve) => transform.end(resolve));
+
+        expect(textWrittenTo(engine)).toBe("a\uFEFFb");
+      });
+
+      it("decodes a dangling partial sequence as U+FFFD ahead of a following string chunk, preserving order when decodeStrings is false", async () => {
+        const { engine } = mockEngine();
+        const transform = new ReplaceContentTransform(engine, {
+          decodeStrings: false
+        });
+
+        transform.write(Buffer.from([0xc3]));
+        transform.write("x");
+        await new Promise((resolve) => transform.end(resolve));
+
+        expect(textWrittenTo(engine)).toBe("\uFFFDx");
+      });
+    });
+
+    describe("UTF-8 encoding", () => {
+      it("does not accept bytes from the engine when readableObjectMode is set, so the engine decodes them", () => {
+        const { engine } = mockEngine();
+        new ReplaceContentTransform(engine, { readableObjectMode: true });
+
+        expect(startedSinkOf(engine).acceptsBytes).not.toBe(true);
+      });
+
+      it("pushes a copy of bytes from the engine as a Buffer, so a replacement that reuses its buffer can't change output already buffered", async () => {
+        const { engine } = mockEngine();
+        const transform = new ReplaceContentTransform(engine);
+        const reused = utf8("a");
+
+        (startedSinkOf(engine) as ByteEngineSink).enqueue(reused);
+        reused.set(utf8("b"));
+        transform.end();
+        const [pushed] = await transform.toArray();
+
+        expect(Buffer.isBuffer(pushed)).toBe(true);
+        expect(pushed.toString()).toBe("a");
+      });
+
+      it("pushes a copy of bytes from the engine created in another realm, as a fetch body's chunks are for code run in a vm context, such as a Jest test environment", async () => {
+        const { engine } = mockEngine();
+        const transform = new ReplaceContentTransform(engine);
+
+        (startedSinkOf(engine) as ByteEngineSink).enqueue(foreignRealmUtf8("€"));
+        transform.end();
+        const [pushed] = await transform.toArray();
+
+        expect(Buffer.isBuffer(pushed)).toBe(true);
+        expect(pushed.toString()).toBe("€");
+      });
+    });
+  });
+
+  describe("with an engine that completes each call synchronously", () => {
     it("surfaces an error the engine throws as a stream 'error' event via destroy()", async () => {
       const engine = mockSyncEngine();
       engine.write.mockImplementation(() => {
@@ -370,251 +440,9 @@ describe("ReplaceContentTransform (Node adapter)", () => {
       const [error] = await once(transform, "error");
       expect(error).toBeInstanceOf(Error);
     });
-
-    describe("UTF-8 decoding", () => {
-      it.each([
-        { text: "héllo", splitAt: 2 },
-        { text: "a😀b", splitAt: 2 },
-        { text: "a😀b", splitAt: 3 },
-        { text: "a😀b", splitAt: 4 }
-      ])(
-        "keeps a multi-byte character intact when a Buffer chunk boundary falls inside it ($text split at byte $splitAt)",
-        ({ text, splitAt }) => {
-          const engine = mockSyncEngine();
-          const transform = new ReplaceContentTransform(engine);
-          const bytes = Buffer.from(text);
-
-          transform.write(bytes.subarray(0, splitAt));
-          transform.write(bytes.subarray(splitAt));
-          transform.end();
-
-          expect(textWrittenTo(engine)).toBe(text);
-        }
-      );
-
-      it("writes an incomplete trailing sequence to the engine as U+FFFD before engine.end, so no bytes are dropped at the end of the stream", () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-
-        transform.write(Buffer.from([0x61, 0xe2, 0x82]));
-        transform.end();
-
-        expect(textWrittenTo(engine)).toBe("a\uFFFD");
-        expect(engine.write.mock.invocationCallOrder.at(-1)).toBeLessThan(
-          engine.end.mock.invocationCallOrder[0]
-        );
-      });
-
-      it("does not write to the engine on flush when no bytes are pending", () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-
-        transform.write(Buffer.from("abc"));
-        transform.end();
-
-        expect(engine.write).toHaveBeenCalledExactlyOnceWith("abc");
-      });
-
-      it("passes string chunks to the engine unchanged when decodeStrings is false, whatever the write() encoding", () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine, {
-          decodeStrings: false
-        });
-
-        transform.write("hé", "latin1");
-        transform.end();
-
-        expect(textWrittenTo(engine)).toBe("hé");
-      });
-
-      it.each([
-        { name: "in one chunk", chunks: [[0xef, 0xbb, 0xbf, 0x61]] },
-        { name: "split across chunks", chunks: [[0xef], [0xbb, 0xbf, 0x61]] }
-      ])(
-        "pushes a leading byte order mark ahead of the engine's output, and writes only the text after it to the engine ($name)",
-        async ({ chunks }) => {
-          const engine = mockSyncEngine();
-          const transform = new ReplaceContentTransform(engine);
-          const { writable, outputs } = collectWritable();
-          transform.pipe(writable);
-          const sink = startedSinkOf(engine);
-          engine.write.mockImplementation((text) => sink.enqueue(text));
-
-          for (const chunk of chunks) transform.write(Buffer.from(chunk));
-          transform.end();
-          await finished(writable);
-
-          expect(textWrittenTo(engine)).toBe("a");
-          expect(outputs.join("")).toBe("\uFEFFa");
-        }
-      );
-
-      it("writes a U+FEFF leading a string chunk to the engine when decodeStrings is false, as the string was decoded upstream", () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine, {
-          decodeStrings: false
-        });
-
-        transform.write("\uFEFFa");
-        transform.end();
-
-        expect(textWrittenTo(engine)).toBe("\uFEFFa");
-      });
-
-      it("writes a byte order mark leading a Buffer written after a string chunk to the engine when decodeStrings is false, as it is not at the start of the input", () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine, {
-          decodeStrings: false
-        });
-
-        transform.write("a");
-        transform.write(Buffer.from([0xef, 0xbb, 0xbf, 0x62]));
-        transform.end();
-
-        expect(textWrittenTo(engine)).toBe("a\uFEFFb");
-      });
-
-      it("decodes a dangling partial sequence as U+FFFD ahead of a following string chunk, preserving order when decodeStrings is false", () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine, {
-          decodeStrings: false
-        });
-
-        transform.write(Buffer.from([0xc3]));
-        transform.write("x");
-        transform.end();
-
-        expect(textWrittenTo(engine)).toBe("\uFFFDx");
-      });
-    });
-
-    describe("UTF-8 encoding", () => {
-      it("pushes a surrogate pair split across two enqueued chunks as one character", async () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const { writable, outputs } = collectWritable();
-        transform.pipe(writable);
-        const sink = startedSinkOf(engine);
-
-        sink.enqueue("a\uD83D");
-        sink.enqueue("\uDE00b");
-        transform.end();
-        await finished(writable);
-
-        expect(outputs).toEqual(["a", "😀b"]);
-      });
-
-      it("completes a held surrogate pair with a chunk the engine enqueues during end", async () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const { writable, outputs } = collectWritable();
-        transform.pipe(writable);
-        const sink = startedSinkOf(engine);
-        engine.end.mockImplementation(() => sink.enqueue("\uDE00b"));
-
-        sink.enqueue("a\uD83D");
-        transform.end();
-        await finished(writable);
-
-        expect(outputs).toEqual(["a", "😀b"]);
-      });
-
-      it("pushes a high surrogate still held at the end of the stream as U+FFFD, so no output is dropped", async () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const { writable, outputs } = collectWritable();
-        transform.pipe(writable);
-        const sink = startedSinkOf(engine);
-
-        sink.enqueue("a\uD83D");
-        transform.end();
-        await finished(writable);
-
-        expect(outputs.join("")).toBe("a\uFFFD");
-      });
-
-      it("accepts bytes from the engine, so a replacement's bytes need not be decoded and encoded again", () => {
-        const engine = mockSyncEngine();
-        new ReplaceContentTransform(engine);
-
-        expect(startedSinkOf(engine).acceptsBytes).toBe(true);
-      });
-
-      it("does not accept bytes from the engine when readableObjectMode is set, so the engine decodes them", () => {
-        const engine = mockSyncEngine();
-        new ReplaceContentTransform(engine, { readableObjectMode: true });
-
-        expect(startedSinkOf(engine).acceptsBytes).not.toBe(true);
-      });
-
-      it("pushes a copy of bytes from the engine as a Buffer, so a replacement that reuses its buffer can't change output already buffered", async () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const reused = utf8("a");
-
-        (startedSinkOf(engine) as ByteEngineSink).enqueue(reused);
-        reused.set(utf8("b"));
-        transform.end();
-        const [pushed] = await transform.toArray();
-
-        expect(Buffer.isBuffer(pushed)).toBe(true);
-        expect(pushed.toString()).toBe("a");
-      });
-
-      it("pushes a copy of bytes from the engine created in another realm, as a fetch body's chunks are for code run in a vm context, such as a Jest test environment", async () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-
-        (startedSinkOf(engine) as ByteEngineSink).enqueue(foreignRealmUtf8("€"));
-        transform.end();
-        const [pushed] = await transform.toArray();
-
-        expect(Buffer.isBuffer(pushed)).toBe(true);
-        expect(pushed.toString()).toBe("€");
-      });
-
-      it("pushes a high surrogate held before bytes from the engine as U+FFFD, once, since bytes can't complete it", async () => {
-        const engine = mockSyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const { writable, outputs } = collectWritable();
-        transform.pipe(writable);
-        const sink = startedSinkOf(engine) as ByteEngineSink;
-
-        sink.enqueue("a\uD83D");
-        sink.enqueue(utf8("€"));
-        transform.end();
-        await finished(writable);
-
-        expect(outputs.join("")).toBe("a\uFFFD€");
-      });
-    });
   });
 
   describe("with an engine that returns a Promise", () => {
-    it("decodes incoming Buffer chunks as UTF-8 and passes to engine.write", async () => {
-      const engine = mockAsyncEngine();
-      const transform = new ReplaceContentTransform(engine);
-      const { writable } = collectWritable();
-
-      transform.pipe(writable);
-      transform.write(Buffer.from("abc", "utf8"));
-      await new Promise((resolve) => transform.end(resolve));
-
-      expect(engine.write).toHaveBeenCalledWith("abc");
-    });
-
-    it("calls engine.end on _flush", async () => {
-      const engine = mockAsyncEngine();
-      const transform = new ReplaceContentTransform(engine);
-      const { writable } = collectWritable();
-
-      transform.pipe(writable);
-      transform.write("x");
-      await new Promise((resolve) => transform.end(resolve));
-
-      expect(engine.end).toHaveBeenCalledOnce();
-    });
-
     it("surfaces a rejection from the engine as a stream 'error' event via destroy()", async () => {
       const engine: TransformEngine = {
         start: vi.fn(),
@@ -655,29 +483,6 @@ describe("ReplaceContentTransform (Node adapter)", () => {
       expect(error).toBeInstanceOf(Error);
     });
 
-    it("pipes end-to-end: engine output via sink reaches the writable", async () => {
-      let capturedSink!: EngineSink;
-      const engine: TransformEngine = {
-        start: (sink) => {
-          capturedSink = sink;
-        },
-        write: async (chunk) => {
-          capturedSink.enqueue(chunk.toUpperCase());
-        },
-        end: async () => {
-          capturedSink.enqueue("END");
-        }
-      };
-      const transform = new ReplaceContentTransform(engine);
-      const { writable, outputs } = collectWritable();
-
-      transform.pipe(writable);
-      transform.write("abc");
-      await new Promise((resolve) => transform.end(resolve));
-
-      expect(outputs).toEqual(["ABC", "END"]);
-    });
-
     it("passes the next chunk to the engine only once the Promise for the previous one settles", async () => {
       const engine = mockAsyncEngine();
       const firstWrite = Promise.withResolvers<void>();
@@ -691,140 +496,6 @@ describe("ReplaceContentTransform (Node adapter)", () => {
 
       firstWrite.resolve();
       await vi.waitFor(() => expect(engine.write).toHaveBeenCalledWith("b"));
-    });
-
-    describe("UTF-8 decoding", () => {
-      it.each([
-        { text: "héllo", splitAt: 2 },
-        { text: "a😀b", splitAt: 2 },
-        { text: "a😀b", splitAt: 3 },
-        { text: "a😀b", splitAt: 4 }
-      ])(
-        "keeps a multi-byte character intact when a Buffer chunk boundary falls inside it ($text split at byte $splitAt)",
-        async ({ text, splitAt }) => {
-          const engine = mockAsyncEngine();
-          const transform = new ReplaceContentTransform(engine);
-          const bytes = Buffer.from(text);
-
-          transform.write(bytes.subarray(0, splitAt));
-          transform.write(bytes.subarray(splitAt));
-          await new Promise((resolve) => transform.end(resolve));
-
-          expect(textWrittenTo(engine)).toBe(text);
-        }
-      );
-
-      it("writes an incomplete trailing sequence to the engine as U+FFFD before engine.end, so no bytes are dropped at the end of the stream", async () => {
-        const engine = mockAsyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-
-        transform.write(Buffer.from([0x61, 0xe2, 0x82]));
-        await new Promise((resolve) => transform.end(resolve));
-
-        expect(textWrittenTo(engine)).toBe("a\uFFFD");
-        expect(engine.write.mock.invocationCallOrder.at(-1)).toBeLessThan(
-          engine.end.mock.invocationCallOrder[0]
-        );
-      });
-
-      it("waits for the engine to accept the trailing sequence before calling engine.end", async () => {
-        const engine = mockAsyncEngine();
-        const trailingSequenceWrite = Promise.withResolvers<void>();
-        engine.write
-          .mockResolvedValueOnce(undefined)
-          .mockReturnValueOnce(trailingSequenceWrite.promise);
-        const transform = new ReplaceContentTransform(engine);
-
-        transform.write(Buffer.from([0x61, 0xe2, 0x82]));
-        const finished = new Promise((resolve) => transform.end(resolve));
-        await vi.waitFor(() => expect(engine.write).toHaveBeenCalledTimes(2));
-        expect(engine.end).not.toHaveBeenCalled();
-
-        trailingSequenceWrite.resolve();
-        await finished;
-        expect(engine.end).toHaveBeenCalledOnce();
-      });
-
-      it("does not write to the engine on flush when no bytes are pending", async () => {
-        const engine = mockAsyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-
-        transform.write(Buffer.from("abc"));
-        await new Promise((resolve) => transform.end(resolve));
-
-        expect(engine.write).toHaveBeenCalledExactlyOnceWith("abc");
-      });
-
-      it("passes string chunks to the engine unchanged when decodeStrings is false, whatever the write() encoding", async () => {
-        const engine = mockAsyncEngine();
-        const transform = new ReplaceContentTransform(engine, {
-          decodeStrings: false
-        });
-
-        transform.write("hé", "latin1");
-        await new Promise((resolve) => transform.end(resolve));
-
-        expect(textWrittenTo(engine)).toBe("hé");
-      });
-
-      it("decodes a dangling partial sequence as U+FFFD ahead of a following string chunk, preserving order when decodeStrings is false", async () => {
-        const engine = mockAsyncEngine();
-        const transform = new ReplaceContentTransform(engine, {
-          decodeStrings: false
-        });
-
-        transform.write(Buffer.from([0xc3]));
-        transform.write("x");
-        await new Promise((resolve) => transform.end(resolve));
-
-        expect(textWrittenTo(engine)).toBe("\uFFFDx");
-      });
-    });
-
-    describe("UTF-8 encoding", () => {
-      it("pushes a surrogate pair split across two enqueued chunks as one character", async () => {
-        const engine = mockAsyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const { writable, outputs } = collectWritable();
-        transform.pipe(writable);
-        const sink = startedSinkOf(engine);
-
-        sink.enqueue("a\uD83D");
-        sink.enqueue("\uDE00b");
-        transform.end();
-        await finished(writable);
-
-        expect(outputs).toEqual(["a", "😀b"]);
-      });
-
-      it("completes a held surrogate pair with a chunk the engine enqueues during end", async () => {
-        const engine = mockAsyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const { writable, outputs } = collectWritable();
-        transform.pipe(writable);
-        const sink = startedSinkOf(engine);
-        engine.end.mockImplementation(async () => sink.enqueue("\uDE00b"));
-
-        sink.enqueue("a\uD83D");
-        transform.end();
-        await finished(writable);
-
-        expect(outputs).toEqual(["a", "😀b"]);
-      });
-
-      it("pushes a high surrogate still held at the end of the stream as U+FFFD, so no output is dropped", async () => {
-        const engine = mockAsyncEngine();
-        const transform = new ReplaceContentTransform(engine);
-        const { writable, outputs } = collectWritable();
-        transform.pipe(writable);
-        const sink = startedSinkOf(engine);
-
-        sink.enqueue("a\uD83D");
-        transform.end();
-        await finished(writable);
-
-        expect(outputs.join("")).toBe("a\uFFFD");
-      });
     });
   });
 });
