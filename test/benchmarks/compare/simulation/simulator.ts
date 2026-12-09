@@ -1,6 +1,6 @@
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,6 +96,17 @@ export function buildImage(repoRoot: string): string {
   return context;
 }
 
+/**
+ * The checkout, and its `node_modules` too where that resolves outside it,
+ * such as a link to another worktree's install, each to be mounted at the
+ * same path.
+ */
+function mounts(repoRoot: string): string[] {
+  const dependencies = realpathSync(path.join(repoRoot, "node_modules"));
+  const outside = path.relative(realpathSync(repoRoot), dependencies).startsWith("..");
+  return [repoRoot, ...(outside ? [dependencies] : [])].flatMap((directory) => ["--volume", `${directory}:${directory}`]);
+}
+
 /** Builds the image if needed, and starts a container with the checkout mounted at the same path, for each process to run in. */
 export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; scratch: string; jobs: number }): Simulator {
   const context = buildImage(repoRoot);
@@ -111,8 +122,7 @@ export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; 
       "seccomp=unconfined",
       "--user",
       `${uid}:${gid}`,
-      "--volume",
-      `${repoRoot}:${repoRoot}`,
+      ...mounts(repoRoot),
       "--workdir",
       path.join(repoRoot, "test/benchmarks"),
       IMAGE,

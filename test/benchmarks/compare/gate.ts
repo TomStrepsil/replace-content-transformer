@@ -2,7 +2,7 @@ import { markdown, type Comparison, type PairResult, type SimulatedPairResult, t
 import type { RuntimeName } from "./runtime.ts";
 
 export interface GateConfig {
-  /** The largest simulated slowdown on Node a PR may make, as a fraction, unless optimisation on reverses it. */
+  /** The largest simulated slowdown on Node a PR may make, as a fraction: with optimisation on, where a change was simulated with it on. */
   simulationThreshold: number;
   /** Bun and Deno, by wall clock: reported only until `blocking`, and then held to these thresholds, clear of the A/A′ band. */
   wallClock: { blocking: boolean; threshold: number; shortStreamThreshold: number };
@@ -26,9 +26,9 @@ const percent = (fraction: number) => `${Number((fraction * 100).toFixed(2))}%`;
 const times = (ratio: number) => `${ratio.toFixed(3)}x`;
 
 function blocksSimulated(pair: SimulatedPairResult, config: GateConfig): boolean {
-  const reversed = Boolean(pair.optimised && "outcome" in pair.optimised && pair.optimised.outcome === "reverses");
-  if (pair.verdict === "improved") return reversed;
-  return pair.verdict === "regressed" && pair.ratio.estimate - 1 > config.simulationThreshold && !reversed;
+  if (pair.verdict !== "regressed" && pair.verdict !== "improved") return false;
+  const judged = pair.optimised && "ratio" in pair.optimised ? pair.optimised.ratio : pair.ratio.estimate;
+  return judged - 1 > config.simulationThreshold;
 }
 
 const wallClockThreshold = (pair: WallClockPairResult, config: GateConfig) =>
@@ -58,9 +58,9 @@ function lineFor(pair: PairResult): string {
 }
 
 /**
- * Fails on a simulated Node regression above `simulationThreshold` that
- * optimisation on doesn't reverse, on a simulated improvement that it
- * reverses, and on anything Node couldn't be judged on. Bun and Deno, by wall
+ * Fails on a simulated Node change that optimisation on measures as a
+ * slowdown above `simulationThreshold`, or optimisation off where it wasn't
+ * simulated with it on, and on anything Node couldn't be judged on. Bun and Deno, by wall
  * clock, only report until `wallClock.blocking`, when they are held to their
  * own thresholds, and an inconclusive pair that may exceed them is unjudged. A PR that accepts its
  * regressions passes, with them listed, but nothing passes unjudged.
@@ -98,7 +98,7 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   const failed = unjudged.length > 0 || (blocking.length > 0 && !accepted);
 
   const lines = ["### Performance gate", ""];
-  const limit = `Node simulated more than ${percent(config.simulationThreshold)} slower, not reversed with optimisation on, or faster but reversed with it on`;
+  const limit = `Node simulated more than ${percent(config.simulationThreshold)} slower with optimisation on, or with it off where it wasn't simulated with it on`;
   if (blocking.length === 0) lines.push(`✅ No regression: ${limit}.`);
   else {
     lines.push(

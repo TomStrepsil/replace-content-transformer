@@ -16,7 +16,7 @@ It prints a markdown summary for the PR's Performance section, and writes `repor
 Simulation runs Node under [CodSpeed](https://codspeed.io)'s fork of valgrind, locally: nothing is uploaded, and no account is needed. It needs:
 
 - **Docker running**: Docker Desktop, Colima or Docker Engine. The first run builds a 500 MB image from [`simulation/Dockerfile`](./simulation/Dockerfile).
-- **The checkout in a directory Docker shares**, since it is mounted at the same path: under your home directory, not `/tmp`.
+- **The checkout in a directory Docker shares**, since it is mounted at the same path: under your home directory, not `/tmp`. A `node_modules` linked from elsewhere, such as another worktree's, is mounted too, so it must be in such a directory as well.
 - **A CPU and about 250 MB of memory per job.** Colima starts with 2 CPUs; `colima stop && colima start --cpu 8 --memory 6` gives more.
 
 Without Docker, `--wall-clock` measures Node by wall clock too.
@@ -66,7 +66,7 @@ Before measuring, it says how many pairs (subject × scenario × runtime) it sel
 
 The [`performance`](../../../.github/workflows/performance.yml) workflow runs `bench:compare` on every PR that changes `src/`, and [`gate.ts`](./gate.ts) judges its JSON report. It is a required check.
 
-- **Node blocks.** A simulated B/A more than `simulationThreshold` above 1 fails, unless optimisation on reverses it. A simulated improvement that optimisation on reverses fails too.
+- **Node blocks.** A pair beyond `--simulation-floor` fails when its B/A with optimisation on is more than `simulationThreshold` above 1, or, where it wasn't simulated with optimisation on, its B/A with it off. Optimisation on repeats about as closely as off. Its own floor is wider because a change can move a tier-up into or out of the measured run, not because a figure within it is imprecise. So a step that optimisation off shows and on doesn't, such as one that follows the build's layout rather than the code, passes, and an improvement that optimised code pays for fails.
 - **Bun and Deno only report** until `wallClock.blocking` is set. Each day, and whenever the workflow is run by hand, it compares `main` against itself and records any false verdicts. Set `wallClock.blocking` once 10 such runs, on different days, show no false verdict, inconclusive pair possibly past the threshold, unpaired pair or failed process: download their `same-code-*` artifacts and run `npm run bench:gate -- --tally <directory>`. Remove the daily schedule in the same change.
 - **Nothing passes unjudged.** A pair on a blocking runtime that couldn't be measured or judged fails, even when accepted, as does a blocking runtime that isn't installed. A failed Bun or Deno setup only leaves that runtime uninstalled.
 - **Accepting a regression.** A maintainer (anyone with write access) runs [`performance-accepted.yml`](../../../.github/workflows/performance-accepted.yml) with a PR's number, from the Actions tab or `gh workflow run performance-accepted.yml -f pr=<number>`, to pass the regressions its gate lists, on any PR, a fork's included; the PR summary should say why. It records a `performance-accepted (#<PR>)` status on the PR's head commit, which that PR's gate reads, and re-runs the gate once the measurement finishes. Acceptance holds only for that commit, and `-f withdraw=true` takes it back.

@@ -79,8 +79,23 @@ describe("gate", () => {
     expect(gate(comparison([reversed]), config, { accepted: false }).failed).toBe(false);
   });
 
-  it.each(["holds", "within noise"] as const)("fails on a simulated regression that optimisation on leaves %s", (outcome) => {
-    const regression = simulated(1.01, { optimised: { ratio: 1.01, outcome } });
+  it("passes a simulated regression that optimisation on measures within the threshold", () => {
+    const regression = simulated(1.006, { optimised: { ratio: 1.005, outcome: "within noise" } });
+
+    expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it("fails on a simulated improvement that optimisation on measures slower than the threshold, within its floor", () => {
+    const improvement = simulated(0.97, { optimised: { ratio: 1.01, outcome: "within noise" } });
+
+    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it.each<[string, number, "holds" | "within noise"]>([
+    ["beyond its floor", 1.03, "holds"],
+    ["within its floor, but above the threshold", 1.01, "within noise"]
+  ])("fails on a simulated regression that optimisation on measures %s", (_name, ratio, outcome) => {
+    const regression = simulated(1.01, { optimised: { ratio, outcome } });
 
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
   });
