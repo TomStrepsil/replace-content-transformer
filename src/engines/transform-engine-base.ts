@@ -27,7 +27,7 @@ export abstract class TransformEngineBase<TState, TMatch = string> {
   protected _sinkFailed = false;
   #wakeFromReady: (() => void) | undefined;
   #readinessIgnored = false;
-  #roomAtLeast = 0;
+  protected _roomAtLeast = 0;
   #roomCountsChunks = false;
 
   constructor(
@@ -60,14 +60,14 @@ export abstract class TransformEngineBase<TState, TMatch = string> {
   }
 
   protected _fitsRoom(length: number): boolean {
-    if (length < this.#roomAtLeast) return true;
-    this.#roomAtLeast = this._sink.room?.() ?? 0;
-    return length < this.#roomAtLeast;
+    if (length < this._roomAtLeast) return true;
+    this._roomAtLeast = this._sink.room?.() ?? 0;
+    return length < this._roomAtLeast;
   }
 
   protected _enqueueTo<TChunk extends string | Utf8Bytes>(sink: { enqueue(chunk: TChunk): void }, chunk: TChunk): void {
-    if (this.#roomCountsChunks) this.#roomAtLeast = 0;
-    else this.#roomAtLeast -= chunk.length;
+    if (this.#roomCountsChunks) this._roomAtLeast = 0;
+    else this._roomAtLeast -= chunk.length;
     try {
       sink.enqueue(chunk);
     } catch (error) {
