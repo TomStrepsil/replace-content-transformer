@@ -335,7 +335,7 @@ strategy.flush(state); // " and second PLACEHOLDER"
 ## Related Strategies
 
 - **[looped-indexOf-callback](../../engine-shapes/fused-callback/looped-indexOf)** - Same algorithm, callback-based execution
-- **[looped-indexOf-anchored](../../../../../src/search-strategies/looped-indexOf-anchored)** - Multi-needle "anchors" version, designed for use independently of the [anchor-sequence](../anchor-sequence) meta-strategy
+- **[string-anchor](../../../../../src/search-strategies/string-anchor)** - Multi-needle "anchors" version, designed for use independently of the [anchor-sequence](../anchor-sequence) meta-strategy
 - **[buffered-indexOf-cancellable](../buffered-indexOf-cancellable)** - Blind buffering alternative (simpler, sometimes faster)
 - **[indexOf-knuth-morris-pratt](../indexOf-knuth-morris-pratt)** - KMP algorithm (slower than brute-force due to JS overhead)
 - **[anchor-sequence](../anchor-sequence)** - Meta-strategy for composing search strategies

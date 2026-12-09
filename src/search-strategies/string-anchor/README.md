@@ -1,4 +1,4 @@
-# Looped IndexOf Anchored Search Strategy
+# String Anchor Search Strategy
 
 A high-performance search strategy for finding **sequential string patterns (anchor sequences)** using `String.indexOf()` with smart partial matching to avoid unnecessary buffering.
 
@@ -48,7 +48,7 @@ It implements `SearchStrategy<TState>`, reporting to a sink that can stop it at 
 ```typescript
 processChunk(
   chunk: string,
-  state: LoopedIndexOfAnchoredSearchState,
+  state: StringAnchorSearchState,
   sink: MatchSink
 ): undefined {
   // Sequentially searches for each needle in order
@@ -149,7 +149,7 @@ Looped Strategy:
 The strategy maintains state to track partial matches and needle sequence progress:
 
 ```typescript
-type LoopedIndexOfAnchoredSearchState = {
+type StringAnchorSearchState = {
   /** Content received but not yet reported, and its position in the stream */
   held: HeldText;
   /** Index of the current needle being matched in a multi-needle sequence */
@@ -210,14 +210,14 @@ Figures are from the "Long first anchor, 1 KB chunks" and "16 KB chunks" scenari
 ### Two-Token Pattern (Opening/Closing Delimiters)
 
 ```typescript
-const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"]);
+const strategy = new StringAnchorSearchStrategy(["{{", "}}"]);
 ```
 
 ### Multi-Token Pattern (3+ Needles)
 
 ```typescript
 // Match JSX component with specific prop: <Button variant="primary" ... >
-const strategy = new LoopedIndexOfAnchoredSearchStrategy([
+const strategy = new StringAnchorSearchStrategy([
   "<Button",
   'variant="primary"',
   ">"

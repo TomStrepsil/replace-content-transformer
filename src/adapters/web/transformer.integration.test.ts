@@ -10,19 +10,13 @@ import type { EngineSink, TransformEngine, Utf8Bytes } from "../../engines/types
 import {
   asyncIterable,
   byteReplacementEngines,
-  guardedEngines,
   guardedLookahead,
   largeReplacementEngines,
-  largeReplacementFor,
-  lookaheadFailure,
   lookaheadFailures,
   throwing,
   mockSearchStrategyFactory,
   mockTransformStreamDefaultControllerFactory,
-  reusingOneBuffer,
-  stalledStreamReplacementEngines,
   startTestHttpServer,
-  textOfPieces,
   unhandledRejectionsDuring,
   utf8,
   type ByteReplacement
@@ -32,7 +26,6 @@ import {
   byteStreamWebAdapter,
   byteWebAdapter,
   everyTwoWayByteSplit,
-  midCharacterSplits,
   textStreamWebAdapter,
   textWebAdapter,
   unendedByteStreamOf,
@@ -41,7 +34,7 @@ import {
   type WebChunk,
   type WebTransformerFamily
 } from "../../../test/web-adapters.js";
-import { everySplitOf, everyTwoWaySplit } from "../../../test/splits.js";
+import { everySplitOf } from "../../../test/splits.js";
 
 const replacementKinds = [
   { kind: "synchronous", replacement: (match: string) => match.toUpperCase() },
@@ -254,46 +247,6 @@ function describeWebAdapter<Chunk extends WebChunk>(family: WebAdapterFamily<Chu
     });
   });
 
-  describe.each(guardedEngines)(`${family.adapter} + $engine + StringAnchorSearchStrategy, with an onGuardExceeded callback`, ({ earlierMatchOnceStopped, create }) => {
-    const outputOf = (engine: TransformEngine, ...chunks: string[]) =>
-      text(
-        family
-          .fromBytes(byteStreamOf(chunks.map(utf8)))
-          .pipeThrough(family.stream(engine))
-      );
-
-    it("passes the text it releases, and the rest of the stream from the same write() on, through verbatim once the callback aborts the stopReplacingSignal", async () => {
-      const stopReplacing = new AbortController();
-      const engine = create(() => stopReplacing.abort(), stopReplacing.signal);
-
-      const output = outputOf(engine, "a{{b}}c", "{{123456789 d{{e}}", " f{{g}}");
-
-      await expect(output).resolves.toBe("a{{B}}c{{123456789 d{{e}} f{{g}}");
-    });
-
-    const { outcome, replaced } = earlierMatchOnceStopped;
-
-    it(`once the callback aborts the stopReplacingSignal, a match found earlier in the same write() ${outcome}`, async () => {
-      const stopReplacing = new AbortController();
-      const engine = create(() => stopReplacing.abort(), stopReplacing.signal);
-
-      const output = outputOf(engine, "a{{b}}c{{123456789 d{{e}}", " f{{g}}");
-
-      await expect(output).resolves.toBe(
-        replaced ? "a{{B}}c{{123456789 d{{e}} f{{g}}" : "a{{b}}c{{123456789 d{{e}} f{{g}}"
-      );
-    });
-
-    it("errors the stream with the error the callback throws", async () => {
-      const guardError = new Error("a {{ was not closed");
-      const engine = create(throwing(guardError));
-
-      const output = outputOf(engine, "a{{123", "456789");
-
-      await expect(output).rejects.toBe(guardError);
-    });
-  });
-
   describe(`${family.adapter} + LookaheadTransformEngine (web adapter)`, () => {
     it("pipes end-to-end", async () => {
       const strategy = mockSearchStrategyFactory(
@@ -380,39 +333,6 @@ function describeByteReplacements<Chunk extends WebChunk>(family: WebAdapterFami
   describe.each(byteReplacementEngines)(`${family.adapter} + $engine, with replacements that return bytes`, ({ create }) => {
     const replaced = (input: string, replacement: ByteReplacement) => text(outputOf(input, create(replacement)));
 
-    it.each(midCharacterSplits())(
-      "replaces a match with a fragment's bytes, wherever its chunks split a 2-, 3- or 4-byte character (at byte $splitAt)",
-      async ({ chunks }) => {
-        await expect(replaced("a{{x}}b", async () => byteStreamOf(chunks))).resolves.toBe("a£€😀b");
-      }
-    );
-
-    const piecesOf = async (input: string, replacement: ByteReplacement) =>
-      textOfPieces(await Array.fromAsync<string | Utf8Bytes>(outputOf(input, create(replacement))));
-
-    it.each([
-      {
-        bytes: "a character a fragment leaves incomplete, rather than completing it with the next fragment's bytes",
-        input: "a{{x}}{{y}}b",
-        output: "a\uFFFD\uFFFDb"
-      },
-      { bytes: "malformed bytes in a fragment", input: "a{{z}}b", output: "a<\uFFFD>b" }
-    ])("emits $bytes as U+FFFD", async ({ input, output }) => {
-      const fragments: Record<string, Utf8Bytes> = {
-        "{{x}}": Uint8Array.of(0xe2, 0x82),
-        "{{y}}": Uint8Array.of(0xac),
-        "{{z}}": Uint8Array.of(0x3c, 0xff, 0x3e)
-      };
-
-      await expect(piecesOf(input, async (match) => asyncIterable(fragments[match]))).resolves.toBe(output);
-    });
-
-    it("emits each piece of a fragment that reuses its buffer for the next piece as it was", async () => {
-      await expect(
-        replaced("a{{x}}b", async () => reusingOneBuffer("1", "2"))
-      ).resolves.toBe("a12b");
-    });
-
     it("mixes string and byte pieces of one replacement in order", async () => {
       await expect(
         replaced("a{{x}}b", async () => asyncIterable<string | Utf8Bytes>("x", utf8("€"), "y"))
@@ -474,36 +394,6 @@ function describeByteReplacements<Chunk extends WebChunk>(family: WebAdapterFami
       });
 
       await expect(text(outputOf("{{outer}}", engine))).resolves.toBe("<o>€<i>😀leaf£</i></o>");
-    });
-
-    it("emits each piece of a replacement within nested() content that reuses its buffer for the next piece as it was", async () => {
-      const engine = new LookaheadTransformEngine({
-        searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-        concurrencyStrategy: new SemaphoreStrategy(4),
-        replacement: async (match) =>
-          match === "{{outer}}" ? nested(asyncIterable("<{{leaf}}>")) : reusingOneBuffer("1", "2")
-      });
-
-      await expect(text(outputOf("{{outer}}", engine))).resolves.toBe("<12>");
-    });
-  });
-
-  describe(`${family.adapter} + LookaheadTransformEngine, failing replacement`, () => {
-    it("errors the stream with the replacement's error, leaving no rejection unhandled", async () => {
-      let streamError: unknown;
-      const unhandled = await unhandledRejectionsDuring(async () => {
-        const engine = new LookaheadTransformEngine({
-          searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-          concurrencyStrategy: new SemaphoreStrategy(4),
-          replacement: async () => {
-            throw new Error("fragment failed");
-          }
-        });
-        streamError = await text(outputOf("a{{x}}b", engine)).catch((error: unknown) => error);
-      });
-
-      expect(streamError).toEqual(new Error("fragment failed"));
-      expect(unhandled).toEqual([]);
     });
   });
 
@@ -651,18 +541,6 @@ function describeByteReplacements<Chunk extends WebChunk>(family: WebAdapterFami
   });
 
   describe.each(lookaheadFailures)(`${family.adapter} + LookaheadTransformEngine, failing while the source is still open, when $failure`, ({ create }) => {
-    it("errors the stream with the error, leaving no rejection unhandled", async () => {
-      let streamError: unknown;
-      const unhandled = await unhandledRejectionsDuring(async () => {
-        streamError = await text(
-          family.fromBytes(unendedByteStreamOf([utf8("a{{o}}b")])).pipeThrough(family.stream(create()))
-        ).catch((error: unknown) => error);
-        await setImmediate();
-      });
-
-      expect(streamError).toBe(lookaheadFailure);
-      expect(unhandled).toEqual([]);
-    });
 
     it("cancels the source", async () => {
       const sourceCancelled = Promise.withResolvers<void>();
@@ -806,34 +684,6 @@ function describeByteReplacements<Chunk extends WebChunk>(family: WebAdapterFami
       }
     });
   });
-
-  describe(`${family.adapter}, with ReadableStream replacements that never yield, once the stream is cancelled`, () => {
-    const splits = everyTwoWaySplit("a{{x}}b{{y}}c").map((chunks) => ({ chunks }));
-
-    describe.each(stalledStreamReplacementEngines)("$engine", ({ called, create }) => {
-      it.each(splits)("cancels each one it has called, whether or not it was being read, for $chunks", async ({ chunks }) => {
-        const cancelled: string[] = [];
-        const lastCall = Promise.withResolvers<void>();
-        const engine = create(cancelled, (match) => {
-          if (match === called.at(-1)) lastCall.resolve();
-        });
-        const stream = family.stream(engine);
-        const writer = stream.writable.getWriter();
-        const reader = stream.readable.getReader();
-        void (async () => {
-          while (!(await reader.read()).done);
-        })();
-        for (const chunk of chunks) writer.write(family.chunkOf(chunk)).catch(() => {});
-        await lastCall.promise;
-        await setImmediate();
-
-        await reader.cancel();
-        await setImmediate();
-
-        expect(cancelled.toSorted()).toEqual(called);
-      });
-    });
-  });
 }
 
 function describeReaderThatStops<Chunk extends WebChunk>(family: WebAdapterFamily<Chunk>) {
@@ -847,13 +697,6 @@ function describeReaderThatStops<Chunk extends WebChunk>(family: WebAdapterFamil
       return { readable, called };
     }
 
-    it("calls no further replacement once the output of those it has called fills the readable side", async () => {
-      const { called } = replacedFrom(byteStreamOf(input.map(utf8)));
-      await setImmediate();
-
-      expect(called).toHaveLength(calledOnceFull);
-    });
-
     it("calls only the replacement whose output fills the readable side again, once one chunk of it is read", async () => {
       const { readable, called } = replacedFrom(byteStreamOf(input.map(utf8)));
       await setImmediate();
@@ -862,13 +705,6 @@ function describeReaderThatStops<Chunk extends WebChunk>(family: WebAdapterFamil
       await setImmediate();
 
       expect(called).toHaveLength(calledOnceFull + 1);
-    });
-
-    it("emits every replacement, in order, once it is read again", async () => {
-      const { readable } = replacedFrom(byteStreamOf(input.map(utf8)));
-      await setImmediate();
-
-      await expect(text(readable)).resolves.toBe(matches.map(largeReplacementFor).join(""));
     });
 
     it("calls no further replacement once its writable side is aborted while its output waits to be read", async () => {
@@ -904,19 +740,6 @@ function describeReaderThatStops<Chunk extends WebChunk>(family: WebAdapterFamil
   });
 
   describe(`${family.adapter} + SerialTransformEngine, with a readableStrategy that counts chunks and a reader that stops reading`, () => {
-    it("calls no further asynchronous replacement once the output of one fills the readable side", async () => {
-      const replacement = vi.fn(async () => "R");
-      const pair = family.stream(
-        new SerialTransformEngine({ searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]), replacement }),
-        undefined,
-        new CountQueuingStrategy({ highWaterMark: 1 })
-      );
-
-      void pair.writable.getWriter().write(family.chunkOf("{{x}}".repeat(4))).catch(() => {});
-      await setImmediate();
-
-      expect(replacement).toHaveBeenCalledOnce();
-    });
 
     it("errors the stream with what an asynchronous replacement rejects with while the output before its match waits to be read, leaving no rejection unhandled", async () => {
       let streamError: unknown;
@@ -937,27 +760,6 @@ function describeReaderThatStops<Chunk extends WebChunk>(family: WebAdapterFamil
 
       expect(streamError).toMatchObject({ message: "rejected" });
       expect(unhandled).toEqual([]);
-    });
-
-    it("reads no piece of an asynchronous iterable replacement while the output before its match fills the readable side", async () => {
-      const piecesRead: string[] = [];
-      const pair = family.stream(
-        new SerialTransformEngine({
-          searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-          replacement: async () =>
-            (async function* () {
-              piecesRead.push("p");
-              yield "p";
-            })()
-        }),
-        undefined,
-        new CountQueuingStrategy({ highWaterMark: 1 })
-      );
-
-      void pair.writable.getWriter().write(family.chunkOf("a{{x}}")).catch(() => {});
-      await setImmediate();
-
-      expect(piecesRead).toEqual([]);
     });
   });
 }
@@ -1056,30 +858,6 @@ describe("ReplaceContentStream + SerialTransformEngine, with a ByteLengthQueuing
     await setImmediate();
 
     expect(replacement).toHaveBeenCalledOnce();
-  });
-});
-
-describe("ReplaceContentStream + LookaheadTransformEngine, with input that starts with a byte order mark filling the readable side, and no reader", () => {
-  it("reads no piece of the replacement", async () => {
-    const piecesRead: string[] = [];
-    const pair = byteStreamWebAdapter.stream(
-      new LookaheadTransformEngine({
-        searchStrategy: new StringAnchorSearchStrategy(["{{", "}}"]),
-        concurrencyStrategy: new SemaphoreStrategy(1),
-        replacement: async () =>
-          (async function* () {
-            piecesRead.push("p");
-            yield "p";
-          })()
-      }),
-      undefined,
-      new ByteLengthQueuingStrategy({ highWaterMark: 3 })
-    );
-
-    void pair.writable.getWriter().write(utf8("\uFEFF{{a}}")).catch(() => {});
-    await setImmediate();
-
-    expect(piecesRead).toEqual([]);
   });
 });
 

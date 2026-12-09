@@ -3,60 +3,61 @@ import {
   RegexSearchStrategy
 } from "./search-strategies/index.js";
 import { searchStrategyFactory } from "./search-strategy-factory.js";
-import { describe, it, expect, expectTypeOf } from "vitest";
-
-vi.mock("./search-strategies/index.js");
+import { describe, it, expect, expectTypeOf, vi } from "vitest";
+import { collectCanonicalSearchStrategyResults, asMatch, asText } from "../test/utilities.js";
 
 describe("search strategy factory", () => {
   describe("given a RegExp needle", () => {
     it("creates RegexSearchStrategy", () => {
-      const strategy = searchStrategyFactory(/test-regex/);
+      const strategy = searchStrategyFactory(/b\d/);
+
       expect(strategy).toBeInstanceOf(RegexSearchStrategy);
-      expect(RegexSearchStrategy).toHaveBeenCalledWith(/test-regex/, undefined);
+      expect(collectCanonicalSearchStrategyResults(strategy, ["ab1c"]).segments).toEqual([
+        asText("a"),
+        asMatch("b1"),
+        asText("c")
+      ]);
     });
 
     it("passes the options on, the backoff options included", () => {
-      const options = {
-        maxBufferLength: 100,
-        onGuardExceeded: vi.fn(),
-        minCandidateLengthToBackOff: 10
-      };
-      searchStrategyFactory(/test-regex/, options);
-      expect(RegexSearchStrategy).toHaveBeenLastCalledWith(/test-regex/, options);
+      const onGuardExceeded = vi.fn();
+      const strategy = searchStrategyFactory(/\S+/, { maxBufferLength: 3, onGuardExceeded, minCandidateLengthToBackOff: 10 });
+
+      collectCanonicalSearchStrategyResults(strategy, ["abcd "]);
+
+      expect(onGuardExceeded).toHaveBeenCalledOnce();
+      expect(() => searchStrategyFactory(/x/, { minCandidateLengthToBackOff: -1 })).toThrow("minCandidateLengthToBackOff");
     });
   });
 
   describe("given a string needle", () => {
     it("creates StringAnchorSearchStrategy, passing the needle", () => {
-      const strategy = searchStrategyFactory("test-needle");
+      const strategy = searchStrategyFactory("b.");
+
       expect(strategy).toBeInstanceOf(StringAnchorSearchStrategy);
-      expect(StringAnchorSearchStrategy).toHaveBeenCalledWith(
-        ["test-needle"],
-        undefined
-      );
+      expect(collectCanonicalSearchStrategyResults(strategy, ["abcb.d"]).segments).toEqual([
+        asText("abc"),
+        asMatch("b."),
+        asText("d")
+      ]);
     });
 
     it("passes the options on", () => {
-      const options = { maxBufferLength: 100, onGuardExceeded: vi.fn() };
-      searchStrategyFactory("test-needle", options);
-      expect(StringAnchorSearchStrategy).toHaveBeenLastCalledWith(
-        ["test-needle"],
-        options
-      );
+      expect(() => searchStrategyFactory("{{x}}", { maxBufferLength: 4 })).toThrow("maxBufferLength must be a number of at least 5");
+      expect(() => searchStrategyFactory("{{x}}", { maxBufferLength: 5 })).not.toThrow();
     });
   });
 
   describe("given a string array needle", () => {
     it("creates StringAnchorSearchStrategy, passing the array", () => {
-      const strategy = searchStrategyFactory([
-        "test-needle-1",
-        "test-needle-2"
-      ]);
+      const strategy = searchStrategyFactory(["{{", "}}"]);
+
       expect(strategy).toBeInstanceOf(StringAnchorSearchStrategy);
-      expect(StringAnchorSearchStrategy).toHaveBeenCalledWith(
-        ["test-needle-1", "test-needle-2"],
-        undefined
-      );
+      expect(collectCanonicalSearchStrategyResults(strategy, ["a{{x}}b"]).segments).toEqual([
+        asText("a"),
+        asMatch("{{x}}"),
+        asText("b")
+      ]);
     });
   });
 

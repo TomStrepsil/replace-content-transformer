@@ -2,8 +2,8 @@ import type { BufferGuardOptions } from "../../../../../../src/search-strategies
 import type { MatchResult } from "../../../../../search-strategy-results.ts";
 import StringBufferStrategyBase, { type StringBufferState } from "../../../string-buffer-strategy-base.ts";
 import bufferGuard, { type BufferGuard } from "../../../../../../src/search-strategies/buffer-guard.ts";
-import partialMatchLength from "../../../../../../src/search-strategies/looped-indexOf-anchored/partial-match-length.ts";
-import validateNeedles from "../../../../../../src/search-strategies/looped-indexOf-anchored/validate-needles.ts";
+import partialMatchLength from "../../../../../../src/search-strategies/string-anchor/partial-match-length.ts";
+import validateNeedles from "../../../../../../src/search-strategies/string-anchor/validate-needles.ts";
 import type { GeneratorSearchStrategy } from "../types.ts";
 
 type LoopedIndexOfAnchoredSearchState = StringBufferState & {

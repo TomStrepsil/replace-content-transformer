@@ -1,5 +1,5 @@
 import type { DEFAULT_OPTIONS } from "./default-options.js";
-import { validateAtLeast } from "../buffer-guard.js";
+import { validateAtLeast } from "../../number-validation.js";
 
 const MINIMUMS: Record<keyof typeof DEFAULT_OPTIONS, number> = {
   minCandidateLengthToBackOff: 0,

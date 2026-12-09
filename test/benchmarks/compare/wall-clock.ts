@@ -14,6 +14,8 @@ export interface WallClockOptions {
   /** Where plans and results go while running. */
   scratch: string;
   sides: Sides;
+  /** Harness modules that don't load against the base, which A and A′ load from the base's own tooling instead. */
+  ownCopies: string[];
   subjectIds: string[];
   runtimes: RuntimeName[];
   processes: number;
@@ -47,7 +49,7 @@ function workerCommand(runtime: RuntimeName, worker: string, plan: string): [str
  * carry on without its rounds.
  */
 export function measureByWallClock(options: WallClockOptions): WallClockResults {
-  const { repoRoot, scratch, sides, subjectIds, runtimes, processes, firstSeed } = options;
+  const { repoRoot, scratch, sides, ownCopies, subjectIds, runtimes, processes, firstSeed } = options;
   const worker = fileURLToPath(new URL("./worker.js", import.meta.url));
   const priorRounds = new Map(runtimes.map((runtime) => [runtime, {} as Record<string, Round[][]>]));
   const allocationSampled = new Set<RuntimeName>();
@@ -64,6 +66,7 @@ export function measureByWallClock(options: WallClockOptions): WallClockResults 
         const planFile = path.join(scratch, `${runtime}-${process_}.json`);
         const plan: WorkerPlan = {
           sides,
+          ownCopies,
           subjectIds,
           sampleAllocation: !allocationSampled.has(runtime),
           deadline: Date.now() + Math.max(0, deadline - Date.now()) / (totalProcesses - started),

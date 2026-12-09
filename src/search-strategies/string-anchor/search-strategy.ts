@@ -6,8 +6,8 @@ import validateNeedles from "./validate-needles.js";
 
 declare const anchorSearchStateBrand: unique symbol;
 
-/** Per-stream state for {@link LoopedIndexOfAnchoredSearchStrategy}, internal to it. */
-export type LoopedIndexOfAnchoredSearchState = {
+/** Per-stream state for {@link StringAnchorSearchStrategy}, internal to it. */
+export type StringAnchorSearchState = {
   readonly [anchorSearchStateBrand]?: never;
   /** Content received but not yet reported, and its position in the stream @internal */
   held: HeldText;
@@ -19,14 +19,14 @@ export type LoopedIndexOfAnchoredSearchState = {
 
 export const acceptMatch = Symbol("acceptMatch");
 
-export type AcceptMatch<TState extends LoopedIndexOfAnchoredSearchState> = (
+export type AcceptMatch<TState extends StringAnchorSearchState> = (
   state: TState,
   matchStart: number,
   searched: string
 ) => boolean;
 
 export type AnchorOptions<
-  TState extends LoopedIndexOfAnchoredSearchState = LoopedIndexOfAnchoredSearchState
+  TState extends StringAnchorSearchState = StringAnchorSearchState
 > = BufferGuardOptions & { [acceptMatch]?: AcceptMatch<TState> };
 
 /**
@@ -49,12 +49,12 @@ export type AnchorOptions<
  * anchors' total length, the shortest possible match. `Infinity` is allowed;
  * `undefined` selects the default.
  */
-export class LoopedIndexOfAnchoredSearchStrategy
-  implements SearchStrategy<LoopedIndexOfAnchoredSearchState>
+export class StringAnchorSearchStrategy
+  implements SearchStrategy<StringAnchorSearchState>
 {
   private readonly needles: string[];
   private readonly guard: BufferGuard;
-  private readonly acceptMatch: AcceptMatch<LoopedIndexOfAnchoredSearchState> | undefined;
+  private readonly acceptMatch: AcceptMatch<StringAnchorSearchState> | undefined;
 
   constructor(needles: string[], options?: BufferGuardOptions) {
     validateNeedles(needles);
@@ -63,19 +63,19 @@ export class LoopedIndexOfAnchoredSearchStrategy
     this.acceptMatch = (options as AnchorOptions | undefined)?.[acceptMatch];
   }
 
-  createState(): LoopedIndexOfAnchoredSearchState {
+  createState(): StringAnchorSearchState {
     return { held: new HeldText(), currentNeedleIndex: 0, matchConsumedLength: 0 };
   }
 
   processChunk(
     haystack: string,
-    state: LoopedIndexOfAnchoredSearchState,
+    state: StringAnchorSearchState,
     sink: MatchSink
   ): undefined {
     state.held.scan(haystack, sink, this.scan, this, state);
   }
 
-  flush(state: LoopedIndexOfAnchoredSearchState): string {
+  flush(state: StringAnchorSearchState): string {
     state.currentNeedleIndex = 0;
     state.matchConsumedLength = 0;
     return state.held.flush();
@@ -86,8 +86,8 @@ export class LoopedIndexOfAnchoredSearchStrategy
   }
 
   private rejects(
-    accept: AcceptMatch<LoopedIndexOfAnchoredSearchState>,
-    state: LoopedIndexOfAnchoredSearchState,
+    accept: AcceptMatch<StringAnchorSearchState>,
+    state: StringAnchorSearchState,
     matchStart: number,
     searchedFrom: number,
     to: number
@@ -96,7 +96,7 @@ export class LoopedIndexOfAnchoredSearchStrategy
     return !accept(state, held.streamIndex(matchStart), held.text.slice(searchedFrom, to));
   }
 
-  private scan(state: LoopedIndexOfAnchoredSearchState, sink: MatchSink): void {
+  private scan(state: StringAnchorSearchState, sink: MatchSink): void {
     const { held } = state;
     const { text } = held;
     const length = text.length;

@@ -8,6 +8,19 @@ See also:
 - [`benchmarks/`](./benchmarks/README.md): performance benchmarks
 - [`fuzz/`](./fuzz/README.md): property-based fuzzing of split invariance, and its findings
 
+## Layout
+
+Behaviour that more than one implementation must share is tested once, in a contract suite that runs against each of them:
+
+| Contract | Runs against |
+| -------- | ------------ |
+| [`src/engines/transform-engine.contract.test.ts`](../src/engines/transform-engine.contract.test.ts) | `SerialTransformEngine` and `LookaheadTransformEngine`, through a real `StringAnchorSearchStrategy` |
+| [`src/search-strategies/search-strategy.contract.test.ts`](../src/search-strategies/search-strategy.contract.test.ts) | `StringAnchorSearchStrategy`, `BalancedPairSearchStrategy` and `RegexSearchStrategy` |
+| [`src/adapters/byte-adapter.contract.test.ts`](../src/adapters/byte-adapter.contract.test.ts) | the Node and web byte adapters, each with an engine that completes synchronously and one that returns a `Promise` |
+| [`src/adapters/stream-adapter.contract.test.ts`](../src/adapters/stream-adapter.contract.test.ts) | `ReplaceContentTransform` and the four web adapters, end to end with real engines; the backpressure scenarios run against the adapters that take a readable queuing strategy |
+
+To add an implementation, add it to the contract's list. Tests of one implementation's own behaviour sit beside it, one file per concept, named `<module>.<concept>.test.ts`, such as `serial-transform-engine.cancel.test.ts`. Fixtures those files share live under [`engines/`](./engines) and [`search-strategies/`](./search-strategies) here, outside `src`, so the build doesn't ship them.
+
 ## Utilities
 
 [`utilities.ts`](./utilities.ts) exports mocks and collectors used across the suite:
@@ -58,7 +71,7 @@ Correct behaviour shouldn't depend on where the stream happens to be split. [`sp
 - `characterBySplit(haystack)`: one character per chunk, the most adversarial case
 - `everySplitOf(haystack)`: all of the above, as one list
 
-Combine these with `collectCanonicalSearchStrategyResults` to assert the same matches come out at every split. See `expectSameMatchesAtEverySplit` in [`src/search-strategies/regex/search-strategy.test.ts`](../src/search-strategies/regex/search-strategy.test.ts) for the pattern.
+Combine these with `collectCanonicalSearchStrategyResults` to assert the same matches come out at every split. See `expectSameMatchesAtEverySplit` in [`test/search-strategies/regex-search-strategy-fixtures.ts`](./search-strategies/regex-search-strategy-fixtures.ts) for the pattern.
 
 That suite drives the regex strategy over every split of each pattern in a curated table, asserting the same matches however the input is split, equal to the non-streaming result, and that the output reproduces the input exactly. The table includes the shapes most exposed to chunk boundaries: eager quantifiers, alternation branches that could still grow, a terminator the pattern's own body can consume, and lookaheads whose assertion reaches past the text the match consumes. What may vary with the split is how much is buffered (see [Unbounded Quantifiers](../src/search-strategies/regex/README.md#️-unbounded-quantifiers)), not the matches, except where a chunk ends more than 64 characters into the text a backreference repeats (see [Backreferences](../src/search-strategies/regex/README.md#️-backreferences)).
 

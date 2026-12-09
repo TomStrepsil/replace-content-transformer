@@ -26,7 +26,7 @@
  */
 
 import { bench, do_not_optimize, group, run } from "mitata";
-import joinText from "../../../src/search-strategies/join-text.ts";
+import joinText from "../../../src/join-text.ts";
 import { RegexSearchStrategy, StringAnchorSearchStrategy } from "../../../src/search-strategies/index.ts";
 import type { MatchSink, SearchStrategy } from "../../../src/search-strategies/types.ts";
 

@@ -12,7 +12,7 @@ This strategy efficiently searches for sequences of strings (needles) that must 
 
 ### Blind Buffering
 
-Unlike the smart buffering approach of `LoopedIndexOfAnchoredSearchStrategy`, this strategy uses **blind buffering** of `needles[0].length - 1` characters:
+Unlike the smart buffering approach of `StringAnchorSearchStrategy`, this strategy uses **blind buffering** of `needles[0].length - 1` characters:
 
 ```
 Needles: ['{{', '}}']

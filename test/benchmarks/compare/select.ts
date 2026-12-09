@@ -20,8 +20,8 @@ const MEASURED_SOURCE = "src/";
 
 const RUNTIME_SENSITIVE_DIRECTORIES = ["src/adapters/", "src/engines/"];
 const RUNTIME_SENSITIVE_FILES = new Set([
-  "src/search-strategies/join-text.ts",
-  "src/search-strategies/looped-indexOf-anchored/partial-match-length.ts"
+  "src/join-text.ts",
+  "src/search-strategies/string-anchor/partial-match-length.ts"
 ]);
 
 function isTypeOnlyDeclaration(declaration: ts.Declaration): boolean {

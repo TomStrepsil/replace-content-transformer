@@ -75,7 +75,7 @@ The [recipes](./docs/recipes.md) go further: replacement functions, regular expr
 
 | Strategy                                                                                  | Matches                                                                                       | `searchStrategyFactory(…)`                      |
 | ----------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------- |
-| [`StringAnchorSearchStrategy`](./src/search-strategies/looped-indexOf-anchored/README.md) | A string, or a sequence of anchors in order, from the first to the last                       | `"{{x}}"`, `["{{", "}}"]`, `["[[", "\|", "]]"]` |
+| [`StringAnchorSearchStrategy`](./src/search-strategies/string-anchor/README.md)           | A string, or a sequence of anchors in order, from the first to the last                       | `"{{x}}"`, `["{{", "}}"]`, `["[[", "\|", "]]"]` |
 | [`BalancedPairSearchStrategy`](./src/search-strategies/balanced-pair/README.md)           | A delimiter pair, respecting nesting                                                          | —                                               |
 | [`RegexSearchStrategy`](./src/search-strategies/regex/README.md)                          | A regular expression, [with limitations](./src/search-strategies/regex/README.md#limitations) | `/x+?/`                                         |
 | [`LeanRegexSearchStrategy`](./src/search-strategies/regex/README.md#lean-bundles)         | The same, for a smaller bundle                                                                | —                                               |

@@ -8,14 +8,14 @@ import {
   sinkKinds,
   textOfPieces,
   utf8
-} from "../../test/utilities.ts";
+} from "../../../test/utilities.ts";
 
-type ReplacementPieces = typeof import("./replacement-pieces.ts");
+type ReplacementPieces = typeof import("./index.ts");
 
 const utf8Checks = [
   {
     utf8Check: "node:buffer's isUtf8, as in Node, Deno and Bun",
-    load: (): Promise<ReplacementPieces> => import("./replacement-pieces.ts")
+    load: (): Promise<ReplacementPieces> => import("./index.ts")
   },
   {
     utf8Check: "a fatal TextDecoder, as in browsers",
@@ -23,7 +23,7 @@ const utf8Checks = [
       vi.resetModules();
       const getBuiltinModule = vi.spyOn(process, "getBuiltinModule").mockReturnValue(undefined as never);
       try {
-        return await import("./replacement-pieces.ts");
+        return await import("./index.ts");
       } finally {
         getBuiltinModule.mockRestore();
       }

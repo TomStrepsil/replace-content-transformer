@@ -1,4 +1,4 @@
-import { ignore } from "./abandon.ts";
+import { ignore } from "./ignore.ts";
 
 export interface CancellableRead<T> {
   readonly pieces: AsyncIterable<T>;

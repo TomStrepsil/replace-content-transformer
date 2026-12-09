@@ -26,7 +26,7 @@ function pair(subject: string, scenario: string, ratios: number[], { held = 7 } 
 }
 
 function result(runtime: RuntimeName, pairs: MeasuredPair[]): WorkerResult {
-  return { runtime, version: "1.0.0", machine, pairs, unpaired: [] };
+  return { runtime, version: "1.0.0", machine, pairs, unpaired: [], loads: {} };
 }
 
 function wallClock(result: PairResult): WallClockPairResult {
@@ -274,6 +274,14 @@ describe("markdown", () => {
     const missing = { ...context, notInstalled: ["bun" as const, "deno" as const] };
 
     expect(markdown(analyse([result("node", [pair("s", "x", unchanged)])], missing))).toContain("**Not measured on bun, deno**");
+  });
+
+  it("names the harnesses the base ran its own copy of", () => {
+    const ownCopies = { ...context, ownCopies: ["test/benchmarks/harnesses/regex-callback.ts"] };
+
+    expect(markdown(analyse([result("node", [pair("s", "x", unchanged)])], ownCopies))).toContain(
+      "**Measured with the base's own harnesses**: these don't load against the base, so the base ran its own copy of each, and any change to them is counted as a change in cost:\n\n- test/benchmarks/harnesses/regex-callback.ts"
+    );
   });
 });
 

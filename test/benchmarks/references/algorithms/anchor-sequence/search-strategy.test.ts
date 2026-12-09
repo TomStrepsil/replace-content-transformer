@@ -478,7 +478,7 @@ describe("AnchorSequenceSearchStrategy", () => {
 
   describe("reusing state after flush", () => {
     // `flush` is documented as re-setting the state for re-use, which the other
-    // strategies honour: `LoopedIndexOfAnchoredSearchStrategy` resets its needle
+    // strategies honour: `StringAnchorSearchStrategy` resets its needle
     // index, `BalancedPairSearchStrategy` its nesting level. A sequence left
     // mid-way through its anchors has the same obligation — otherwise the next
     // stream opens looking for a closing anchor it never saw opened.
