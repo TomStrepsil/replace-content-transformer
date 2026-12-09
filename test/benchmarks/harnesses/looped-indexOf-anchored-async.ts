@@ -1,6 +1,6 @@
 import { SerialTransformEngine } from "../../../src/engines/serial-transform-engine.ts";
 import { asyncHarnessTransformer } from "./engine-harness.ts";
-import { LoopedIndexOfAnchoredSearchStrategy } from "../../../src/search-strategies/looped-indexOf-anchored/search-strategy.ts";
+import { StringAnchorSearchStrategy } from "../../../src/search-strategies/string-anchor/search-strategy.ts";
 import type { ReplacementContext } from "../../../src/engines/types.ts";
 
 export const LoopedIndexOfAnchoredAsyncHarness = {
@@ -12,13 +12,13 @@ export const LoopedIndexOfAnchoredAsyncHarness = {
     tokens: string[];
     replacement?: (match: string, context: ReplacementContext) => string;
   }) => {
-    return new LoopedIndexOfAnchoredSearchStrategy(tokens);
+    return new StringAnchorSearchStrategy(tokens);
   },
   createTransformer: ({
     strategy,
     replacement
   }: {
-    strategy: LoopedIndexOfAnchoredSearchStrategy;
+    strategy: StringAnchorSearchStrategy;
     replacement: (match: string, context: ReplacementContext) => Promise<string>;
   }) =>
     asyncHarnessTransformer(

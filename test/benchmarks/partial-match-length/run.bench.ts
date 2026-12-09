@@ -24,7 +24,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { bench, do_not_optimize, group, run } from "mitata";
-import partialMatchLength from "../../../src/search-strategies/looped-indexOf-anchored/partial-match-length.ts";
+import partialMatchLength from "../../../src/search-strategies/string-anchor/partial-match-length.ts";
 
 type Check = (haystack: string, needle: string, unreportedLength: number) => number;
 

@@ -56,7 +56,7 @@ describe("createSourceGraph(...).closureOf", () => {
 describe("selectSubjects", () => {
   const closures = new Map([
     ["regex", new Set(["src/search-strategies/regex/search-strategy.ts", "src/search-strategies/held-text.ts"])],
-    ["anchor", new Set(["src/search-strategies/looped-indexOf-anchored/search-strategy.ts", "src/search-strategies/held-text.ts"])]
+    ["anchor", new Set(["src/search-strategies/string-anchor/search-strategy.ts", "src/search-strategies/held-text.ts"])]
   ]);
 
   it("selects the subjects whose closure includes a changed file", () => {
@@ -93,8 +93,8 @@ describe("runtimesFor", () => {
   it.each([
     "src/adapters/web/transformer.ts",
     "src/engines/serial-transform-engine.ts",
-    "src/search-strategies/join-text.ts",
-    "src/search-strategies/looped-indexOf-anchored/partial-match-length.ts"
+    "src/join-text.ts",
+    "src/search-strategies/string-anchor/partial-match-length.ts"
   ])("is every runtime when %s changes", (file) => {
     expect(runtimesFor(["README.md", file])).toBe("all");
   });

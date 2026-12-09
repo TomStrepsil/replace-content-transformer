@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LoopedIndexOfAnchoredGeneratorSearchStrategy } from "./search-strategy.ts";
-import { LoopedIndexOfAnchoredSearchStrategy } from "../../../../../../src/search-strategies/looped-indexOf-anchored/search-strategy.ts";
+import { StringAnchorSearchStrategy } from "../../../../../../src/search-strategies/string-anchor/search-strategy.ts";
 import type { BufferGuardOptions } from "../../../../../../src/search-strategies/types.ts";
 import { collectSearchStrategyResults } from "../../../../../utilities.ts";
 import { everySplitOf } from "../../../../../splits.ts";
@@ -16,7 +16,7 @@ describe("LoopedIndexOfAnchoredGeneratorSearchStrategy", () => {
       const state = generator.createState();
       const yielded = chunks.flatMap((chunk) => [...generator.processChunk(chunk, state)]);
       const { results } = collectSearchStrategyResults(
-        new LoopedIndexOfAnchoredSearchStrategy(needles, options),
+        new StringAnchorSearchStrategy(needles, options),
         chunks
       );
 

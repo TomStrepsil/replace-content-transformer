@@ -4,7 +4,7 @@ A search strategy defines _what_ to match. Strategies are stateless: the engine 
 
 | Strategy                                                                                       | Matches                                                                   |
 | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| [`StringAnchorSearchStrategy`](../src/search-strategies/looped-indexOf-anchored/README.md)     | A string, or a sequence of "anchor" strings from the first to the last    |
+| [`StringAnchorSearchStrategy`](../src/search-strategies/string-anchor/README.md)               | A string, or a sequence of "anchor" strings from the first to the last    |
 | [`BalancedPairSearchStrategy`](../src/search-strategies/balanced-pair/README.md)               | A delimiter pair, respecting nesting, e.g. `(outer (inner) rest)`         |
 | [`RegexSearchStrategy`](../src/search-strategies/regex/README.md)                              | A regular expression, [with some limitations](../src/search-strategies/regex/README.md#limitations) |
 | [`LeanRegexSearchStrategy`](../src/search-strategies/regex/README.md#lean-bundles)             | The same, from a `PartialMatchRegExp` built with `regex-partial-match/core`, for a smaller bundle |
