@@ -241,6 +241,29 @@ describe("LoopedIndexOfAnchoredSearchStrategy", () => {
 
       expect(strategy.flush(state)).toBe("{{middle");
     });
+
+    it.each([
+      ["text before a match", 0],
+      ["a match", 1],
+      ["text released past the limit", 2],
+      ["text after the last match", 3]
+    ])("holds only what it has not given the sink, when the sink throws on %s", (_label, throwAt) => {
+      const input = "a {{b}}{{cdefgh {";
+      const strategy = new LoopedIndexOfAnchoredSearchStrategy(["{{", "}}"], { maxBufferLength: 6 });
+      const state = strategy.createState();
+      const given: string[] = [];
+      const giveOrThrow = (content: string) => {
+        given.push(content);
+        if (given.length > throwAt) throw new Error("sink failed");
+        return true;
+      };
+
+      expect(() =>
+        strategy.processChunk(input, state, { reportText: giveOrThrow, reportMatch: giveOrThrow })
+      ).toThrow("sink failed");
+
+      expect(given.join("") + strategy.flush(state)).toBe(input);
+    });
   });
 
   describe("stream offset tracking", () => {
