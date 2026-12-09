@@ -79,8 +79,23 @@ describe("gate", () => {
     expect(gate(comparison([reversed]), config, { accepted: false }).failed).toBe(false);
   });
 
-  it.each(["holds", "within noise"] as const)("fails on a simulated regression that optimisation on leaves %s", (outcome) => {
-    const regression = simulated(1.01, { optimised: { ratio: 1.01, outcome } });
+  it("passes a simulated regression that optimisation on measures within the threshold", () => {
+    const regression = simulated(1.006, { optimised: { ratio: 1.005, outcome: "within noise" } });
+
+    expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it("fails on a simulated improvement that optimisation on measures slower than the threshold, within its floor", () => {
+    const improvement = simulated(0.97, { optimised: { ratio: 1.01, outcome: "within noise" } });
+
+    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it.each<[string, number, "holds" | "within noise"]>([
+    ["beyond its floor", 1.03, "holds"],
+    ["within its floor, but above the threshold", 1.01, "within noise"]
+  ])("fails on a simulated regression that optimisation on measures %s", (_name, ratio, outcome) => {
+    const regression = simulated(1.01, { optimised: { ratio, outcome } });
 
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
   });
@@ -168,6 +183,14 @@ describe("gate", () => {
 
   it("fails closed when a runtime the change needs isn't installed", () => {
     expect(gate(comparison([], { notInstalled: ["node"] }), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("names, in its verdict, the harnesses the base ran its own copy of", () => {
+    const { summary } = gate(comparison([simulated(1)], { ownCopies: ["test/benchmarks/harnesses/regex-callback.ts"] }), config, { accepted: false });
+
+    expect(summary.slice(0, summary.indexOf("### Performance:"))).toContain(
+      "⚠️ The base ran its own copy of `test/benchmarks/harnesses/regex-callback.ts`, since this checkout's don't load against it, so a change to those harnesses shows in their subjects' pairs as a change in cost."
+    );
   });
 
   it("summarises its verdict above the bench:compare summary", () => {

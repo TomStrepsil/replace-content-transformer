@@ -2,13 +2,14 @@
  * The algorithm suite's harnesses, over its scenarios: shipped strategies and
  * engines, and the references they are compared with, without an adapter.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { BaseHarness } from "../../harnesses/types.ts";
 import { scenarios as algorithmScenarios, type BenchmarkScenario } from "../../algorithm/scenarios.ts";
 import { HeldCounter } from "./held-counter.ts";
-import { SHORT_STREAM_LENGTH, type LoadedSubjects, type Scenario } from "./types.ts";
+import { HARNESSES, HARNESSES_IN_TOOLING, SHORT_STREAM_LENGTH, type LoadedSubjects, type Scenario } from "./types.ts";
 
-const HARNESSES = "test/benchmarks/harnesses";
 const MODULE_EXTENSION = import.meta.url.slice(import.meta.url.lastIndexOf("."));
 const RE_EXPORTED_MODULE = /from "\.\/([^"]+)\.(?:ts|js)"/g;
 
@@ -71,17 +72,30 @@ function scenarioOf(harness: BaseHarness, scenario: BenchmarkScenario): Scenario
 }
 
 /**
- * Each harness module the harness index re-exports, loaded on its own, so one
- * that doesn't load against the side measured leaves out only its own subjects.
+ * Each harness module the harness index re-exports, or only those in
+ * `modules`, loaded on its own, so one that doesn't load against the side
+ * measured leaves out only its own subjects. Those in `ownCopies` are loaded
+ * from `ownTooling`, a build of the side with its own harnesses, instead, and
+ * one the side has no copy of leaves no subjects and no failure, as a module
+ * new to the head.
  */
-export async function algorithmSubjects(): Promise<LoadedSubjects> {
+export async function algorithmSubjects({
+  modules,
+  ownTooling,
+  ownCopies = []
+}: { modules?: string[]; ownTooling?: string; ownCopies?: string[] } = {}): Promise<LoadedSubjects> {
   const index = readFileSync(new URL(`../../harnesses/index${MODULE_EXTENSION}`, import.meta.url), "utf8");
   const loaded: LoadedSubjects = { subjects: [], failures: [] };
   for (const [, name] of index.matchAll(RE_EXPORTED_MODULE)) {
-    const module = `${HARNESSES}/${name}.ts`;
+    const module = `${HARNESSES}${name}.ts`;
+    if (modules && !modules.includes(module)) continue;
+    const ownCopy =
+      ownTooling !== undefined && ownCopies.includes(module) ? path.join(ownTooling, HARNESSES_IN_TOOLING, `${name}${MODULE_EXTENSION}`) : undefined;
+    if (ownCopy !== undefined && !existsSync(ownCopy)) continue;
+    const url = ownCopy ? pathToFileURL(ownCopy).href : new URL(`../../harnesses/${name}${MODULE_EXTENSION}`, import.meta.url).href;
     try {
-      const exports = await import(new URL(`../../harnesses/${name}${MODULE_EXTENSION}`, import.meta.url).href);
-      for (const harness of Object.values(exports as Record<string, BaseHarness>)) {
+      const exports: Record<string, BaseHarness> = await import(url);
+      for (const harness of Object.values(exports)) {
         loaded.subjects.push({
           id: `algorithm/${harness.name}`,
           suite: "algorithm",

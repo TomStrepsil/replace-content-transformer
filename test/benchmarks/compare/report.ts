@@ -84,6 +84,8 @@ export interface Comparison {
   failedProcesses: FailedProcess[];
   /** Runtimes the change needs that aren't installed, so weren't measured. */
   notInstalled: RuntimeName[];
+  /** Harness modules that don't load against the base, so the base ran its own copy of them. */
+  ownCopies?: string[];
   /** Why nothing was measured, when nothing was. */
   nothingMeasured?: string;
   /** Set when Node was measured by simulation: the floors, as log ratios, and the valgrind-codspeed version. */
@@ -102,6 +104,7 @@ export interface ComparisonContext {
   firstSeed: number;
   failedProcesses: FailedProcess[];
   notInstalled: RuntimeName[];
+  ownCopies?: string[];
   nothingMeasured?: string;
 }
 
@@ -355,6 +358,15 @@ export function markdown(comparison: Comparison): string {
   if (comparison.notInstalled.length > 0) {
     lines.push(
       `**Not measured on ${comparison.notInstalled.join(", ")}**: not installed here, though this change is measured on every runtime. Install and run again, or say why it doesn't matter for this change.`,
+      ""
+    );
+  }
+
+  if (comparison.ownCopies) {
+    lines.push(
+      "**Measured with the base's own harnesses**: these don't load against the base, so the base ran its own copy of each, and any change to them is counted as a change in cost:",
+      "",
+      ...comparison.ownCopies.map((module) => `- ${literal(module)}`),
       ""
     );
   }
