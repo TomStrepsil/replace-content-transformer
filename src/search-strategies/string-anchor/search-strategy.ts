@@ -72,7 +72,7 @@ export class StringAnchorSearchStrategy
     state: StringAnchorSearchState,
     sink: MatchSink
   ): undefined {
-    state.held.scan(haystack, sink, () => this.scan(state));
+    state.held.scan(haystack, sink, this.scan, this, state);
   }
 
   flush(state: StringAnchorSearchState): string {
@@ -88,17 +88,19 @@ export class StringAnchorSearchStrategy
   private rejects(
     accept: AcceptMatch<StringAnchorSearchState>,
     state: StringAnchorSearchState,
+    matchStart: number,
     searchedFrom: number,
     to: number
   ): boolean {
     const { held } = state;
-    return !accept(state, held.streamIndex(held.reportedTo), held.text.slice(searchedFrom, to));
+    return !accept(state, held.streamIndex(matchStart), held.text.slice(searchedFrom, to));
   }
 
-  private scan(state: StringAnchorSearchState): void {
+  private scan(state: StringAnchorSearchState, sink: MatchSink): void {
     const { held } = state;
     const { text } = held;
     const length = text.length;
+    let reported = 0;
     let position = state.matchConsumedLength;
     state.matchConsumedLength = 0;
     for (;;) {
@@ -107,22 +109,24 @@ export class StringAnchorSearchStrategy
       if (state.currentNeedleIndex === 0) {
         index = text.indexOf(currentNeedle, position);
         if (index === -1) {
-          held.reportText(length - partialMatchLength(text, currentNeedle, length - position));
+          held.reportText(sink, length - partialMatchLength(text, currentNeedle, length - position));
           return;
         }
-        held.reportText(index);
+        held.reportText(sink, index);
+        reported = index;
       } else {
-        const limit = held.reportedTo + this.guard.maxBufferLength;
+        const limit = reported + this.guard.maxBufferLength;
         const window = limit < length ? text.slice(0, limit) : text;
         index = window.indexOf(currentNeedle, position);
         if (index === -1) {
           if (length < limit) {
-            state.matchConsumedLength = position - held.reportedTo;
+            state.matchConsumedLength = position - reported;
             return;
           }
           state.currentNeedleIndex = 0;
-          position = this.guard.release(text, held.reportedTo);
-          held.reportText(position);
+          position = this.guard.release(text, reported);
+          held.reportText(sink, position);
+          reported = position;
           continue;
         }
       }
@@ -131,11 +135,13 @@ export class StringAnchorSearchStrategy
       position = index + currentNeedle.length;
       state.currentNeedleIndex = (state.currentNeedleIndex + 1) % this.needles.length;
       if (state.currentNeedleIndex !== 0) continue;
-      if (this.acceptMatch !== undefined && this.rejects(this.acceptMatch, state, searchedFrom, position)) {
+      if (this.acceptMatch !== undefined && this.rejects(this.acceptMatch, state, reported, searchedFrom, position)) {
         state.currentNeedleIndex = this.needles.length - 1;
         continue;
       }
-      if (!held.reportMatch(text.slice(held.reportedTo, position), position)) return;
+      const from = reported;
+      reported = position;
+      if (!held.reportMatch(sink, text.slice(from, position), from, position)) return;
     }
   }
 }

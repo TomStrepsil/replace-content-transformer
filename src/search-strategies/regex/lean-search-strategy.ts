@@ -147,7 +147,7 @@ export class LeanRegexSearchStrategy
       held.hold(haystack);
       return;
     }
-    held.scan(haystack, sink, () => this.scan(state));
+    held.scan(haystack, sink, this.scan, this, state);
   }
 
   flush(state: RegexSearchState): string {
@@ -157,22 +157,22 @@ export class LeanRegexSearchStrategy
 
   settle(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): undefined {
     state.evaluatedBufferLength = 0;
-    state.held.scan("", sink, () => this.settleScan(state));
+    state.held.scan("", sink, this.settleScan, this, state);
     if (!state.held.text) this.flush(state);
   }
 
-  private settleScan(state: RegexSearchState): void {
+  private settleScan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): void {
     const { held } = state;
     const { text } = held;
     while (held.reportedTo < text.length) {
       const finalMatch = this.completeMatchRegex.exec(text.substring(held.reportedTo));
       if (finalMatch === null) break;
-      if (!this.reportSettledMatch(finalMatch, held)) return;
+      if (!this.reportSettledMatch(finalMatch, held, sink)) return;
     }
-    held.reportText(text.length);
+    held.reportText(sink, text.length);
   }
 
-  private scan(state: RegexSearchState): void {
+  private scan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): void {
     const { held } = state;
     const { text } = held;
     const length = text.length;
@@ -188,28 +188,28 @@ export class LeanRegexSearchStrategy
       if (settledMatch === null) {
         const start = from + (candidate?.index ?? window.length);
         const overLong = windowEnd - start > this.guard.maxBufferLength;
-        held.reportText(overLong ? this.guard.release(text, start) : start);
+        held.reportText(sink, overLong ? this.guard.release(text, start) : start);
         if (overLong || windowEnd < length) continue;
         state.evaluatedBufferLength = length - held.reportedTo;
         return;
       }
 
-      if (!this.reportSettledMatch(settledMatch, held)) return;
+      if (!this.reportSettledMatch(settledMatch, held, sink)) return;
     }
   }
 
   private reportSettledMatch(
     match: RegExpExecArray,
-    held: Readonly<HeldText<StreamRegexMatch>>
+    held: Readonly<HeldText<StreamRegexMatch>>,
+    sink: MatchSink<StreamRegexMatch>
   ): boolean {
     const { text } = held;
     const at = held.reportedTo + match.index;
     if (match[0].length === 0) {
-      held.reportText(Math.min(at + codeUnitsInCodePointAt(text, at), text.length));
+      held.reportText(sink, Math.min(at + codeUnitsInCodePointAt(text, at), text.length));
       return true;
     }
-    held.reportText(at);
-    return held.reportMatch(toStreamMatch(match, held.streamIndex(at)), at + match[0].length);
+    return held.reportMatch(sink, toStreamMatch(match, held.streamIndex(at)), at, at + match[0].length);
   }
 
   matchToString(match: StreamRegexMatch): string {

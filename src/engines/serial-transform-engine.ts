@@ -218,7 +218,7 @@ export class SerialTransformEngine<
         this.#stoppedAt = this._searchStrategy.matchToString(content);
         return false;
       }
-      if (this.#paced && this.#pausesIfFull()) {
+      if (this.#paced && this.#output.length >= this._roomAtLeast && this.#pausesIfFull()) {
         this.#pendingMatch = content;
         this.#pausedAt = streamIndices;
         return false;

@@ -295,6 +295,32 @@ const asMatch = (text: string): CanonicalSegment => ({ isMatch: true, text });
  * throws, then `flush` it, as an engine does once processing fails. `output` is
  * what was reported, then what was flushed, then the chunks never processed.
  */
+function outputWhenSinkThrows<TState, TMatch>(
+  strategy: SearchStrategy<TState, TMatch>,
+  input: string,
+  throwAt: number
+): { threw: boolean; output: string } {
+  const state = strategy.createState();
+  let given = "";
+  let calls = 0;
+  const giveOrThrow = (content: string) => {
+    given += content;
+    if (calls++ === throwAt) throw new Error("sink failed");
+  };
+  try {
+    strategy.processChunk(input, state, {
+      reportText: giveOrThrow,
+      reportMatch: (content) => {
+        giveOrThrow(strategy.matchToString(content));
+        return true;
+      }
+    });
+  } catch {
+    return { threw: true, output: given + strategy.flush(state) };
+  }
+  return { threw: false, output: given + strategy.flush(state) };
+}
+
 function outputWhenGuardThrows<TState, TMatch>(
   create: GuardedStrategy<TState, TMatch>,
   chunks: string[],
@@ -372,6 +398,7 @@ export {
   collectStoppedSearchStrategyResults,
   heldWhileDriving,
   outputWhenGuardThrows,
+  outputWhenSinkThrows,
   processChunkResults,
   regexMatchDetailsOf,
   settleResults,

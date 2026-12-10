@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Fixed `RegexSearchStrategy` and `LeanRegexSearchStrategy` returning held-back content twice from `flush` after a chunk's scan throws, such as on a stack overflow from a very long candidate
+- Search strategies no longer allocate a closure for each chunk, and the regex strategies report each match to the engine with one call fewer, reducing a slowdown added after [4.1.0](#410---2026-11-24)
+- `SerialTransformEngine` checks for room downstream at each match with one comparison while there is room, removing about half of a slowdown that `ReplaceContentTransform`, `ReplaceContentStream` and `ReplaceContentTextStream` gained in [4.1.0](#410---2026-11-24)
 
 ## [4.1.0] - 2026-11-24
 

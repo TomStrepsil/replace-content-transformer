@@ -4,16 +4,20 @@ import joinText from "../join-text.js";
 export default class HeldText<TMatch = string> {
   text = "";
   reportedTo = 0;
-  #streamOffset = 0;
-  #sink!: MatchSink<TMatch>;
+  streamOffset = 0;
 
-  scan(chunk: string, sink: MatchSink<TMatch>, scanner: () => void): void {
+  scan<TOwner, TState>(
+    chunk: string,
+    sink: MatchSink<TMatch>,
+    scanner: (this: TOwner, state: TState, sink: MatchSink<TMatch>) => void,
+    owner: TOwner,
+    state: TState
+  ): void {
     this.text = joinText(this.text, chunk);
-    this.#sink = sink;
     try {
-      scanner();
+      scanner.call(owner, state, sink);
     } finally {
-      this.#streamOffset += this.reportedTo;
+      this.streamOffset += this.reportedTo;
       this.text = this.text.slice(this.reportedTo);
       this.reportedTo = 0;
     }
@@ -24,26 +28,31 @@ export default class HeldText<TMatch = string> {
   }
 
   streamIndex(position: number): number {
-    return this.#streamOffset + position;
+    return this.streamOffset + position;
   }
 
-  reportText(to: number): void {
+  reportText(sink: MatchSink<TMatch>, to: number): void {
     const from = this.reportedTo;
     if (to === from) return;
     this.reportedTo = to;
-    this.#sink.reportText(this.text.slice(from, to));
+    sink.reportText(this.text.slice(from, to));
   }
 
-  reportMatch(match: TMatch, to: number): boolean {
-    const from = this.reportedTo;
+  reportMatch(sink: MatchSink<TMatch>, match: TMatch, from: number, to: number): boolean {
+    const reported = this.reportedTo;
+    if (from !== reported) {
+      this.reportedTo = from;
+      sink.reportText(this.text.slice(reported, from));
+    }
     this.reportedTo = to;
-    return this.#sink.reportMatch(match, [this.#streamOffset + from, this.#streamOffset + to]);
+    const offset = this.streamOffset;
+    return sink.reportMatch(match, [offset + from, offset + to]);
   }
 
   flush(): string {
     const held = this.text;
     this.text = "";
-    this.#streamOffset = 0;
+    this.streamOffset = 0;
     return held;
   }
 }

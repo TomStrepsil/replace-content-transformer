@@ -791,6 +791,7 @@ export {
   collectStoppedSearchStrategyResults,
   heldWhileDriving,
   outputWhenGuardThrows,
+  outputWhenSinkThrows,
   processChunkResults,
   regexMatchDetailsOf,
   settleResults,
