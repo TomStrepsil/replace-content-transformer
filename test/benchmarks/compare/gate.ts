@@ -12,6 +12,8 @@ export interface GateResult {
   failed: boolean;
   /** Regressions that fail the PR unless it accepts them. */
   blocking: PairResult[];
+  /** Improvements that optimisation on measures slower than `simulationThreshold`, but within the optimised floor, so they pass. */
+  improvedWithinOptimisedFloor: SimulatedPairResult[];
   /** Wall clock regressions shown, but not blocking. */
   reported: WallClockPairResult[];
   /** Why the gate couldn't judge everything it needed to. */
@@ -25,11 +27,14 @@ const UNJUDGED_REASONS = new Set<Unjudged["reason"]>(["unmeasured", "invalid"]);
 const percent = (fraction: number) => `${Number((fraction * 100).toFixed(2))}%`;
 const times = (ratio: number) => `${ratio.toFixed(3)}x`;
 
-function blocksSimulated(pair: SimulatedPairResult, config: GateConfig): boolean {
+const optimisedReading = (pair: SimulatedPairResult) => (pair.optimised && "ratio" in pair.optimised ? pair.optimised : undefined);
+
+function slowerThanThreshold(pair: SimulatedPairResult, config: GateConfig): boolean {
   if (pair.verdict !== "regressed" && pair.verdict !== "improved") return false;
-  const judged = pair.optimised && "ratio" in pair.optimised ? pair.optimised.ratio : pair.ratio.estimate;
-  return judged - 1 > config.simulationThreshold;
+  return (optimisedReading(pair)?.ratio ?? pair.ratio.estimate) - 1 > config.simulationThreshold;
 }
+
+const improvesWithinOptimisedFloor = (pair: SimulatedPairResult) => pair.verdict === "improved" && optimisedReading(pair)?.outcome === "within noise";
 
 const wallClockThreshold = (pair: WallClockPairResult, config: GateConfig) =>
   pair.shortStream ? config.wallClock.shortStreamThreshold : config.wallClock.threshold;
@@ -60,7 +65,8 @@ function lineFor(pair: PairResult): string {
 /**
  * Fails on a simulated Node change that optimisation on measures as a
  * slowdown above `simulationThreshold`, or optimisation off where it wasn't
- * simulated with it on, and on anything Node couldn't be judged on. Bun and Deno, by wall
+ * simulated with it on, unless optimisation off measures it as an improvement
+ * and on puts it within the optimised floor, and on anything Node couldn't be judged on. Bun and Deno, by wall
  * clock, only report until `wallClock.blocking`, when they are held to their
  * own thresholds, and an inconclusive pair that may exceed them is unjudged. A PR that accepts its
  * regressions passes, with them listed, but nothing passes unjudged.
@@ -70,8 +76,10 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   const wallClockRegressions = comparison.pairs.filter(
     (pair): pair is WallClockPairResult => pair.method === "wall clock" && pair.runtime !== "node" && wallClockRegressed(pair, config)
   );
+  const simulatedSlower = comparison.pairs.filter((pair): pair is SimulatedPairResult => pair.method === "simulation" && slowerThanThreshold(pair, config));
+  const improvedWithinOptimisedFloor = simulatedSlower.filter(improvesWithinOptimisedFloor);
   const blocking = [
-    ...comparison.pairs.filter((pair): pair is SimulatedPairResult => pair.method === "simulation" && blocksSimulated(pair, config)),
+    ...simulatedSlower.filter((pair) => !improvesWithinOptimisedFloor(pair)),
     ...(config.wallClock.blocking ? wallClockRegressions : [])
   ].toSorted((x, y) => y.ratio.estimate - x.ratio.estimate);
   const reported = config.wallClock.blocking ? [] : wallClockRegressions;
@@ -98,7 +106,7 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   const failed = unjudged.length > 0 || (blocking.length > 0 && !accepted);
 
   const lines = ["### Performance gate", ""];
-  const limit = `Node simulated more than ${percent(config.simulationThreshold)} slower with optimisation on, or with it off where it wasn't simulated with it on`;
+  const limit = `Node simulated more than ${percent(config.simulationThreshold)} slower with optimisation on, or with it off where it wasn't simulated with it on, other than an improvement that optimisation on puts within its floor`;
   if (blocking.length === 0) lines.push(`✅ No regression: ${limit}.`);
   else {
     lines.push(
@@ -107,6 +115,14 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
         : `❌ ${blocking.length} regression(s). If the PR accepts them on purpose, say why in its summary, and a maintainer can accept them with \`gh workflow run performance-accepted.yml -f pr=<number>\`. ${limit}:`,
       "",
       ...blocking.map(lineFor)
+    );
+  }
+  if (improvedWithinOptimisedFloor.length > 0) {
+    lines.push(
+      "",
+      `ℹ️ ${improvedWithinOptimisedFloor.length} improvement(s) passed, though optimisation on measures them more than ${percent(config.simulationThreshold)} slower, since that is within its floor, where a change can move a tier-up into or out of the measured run:`,
+      "",
+      ...improvedWithinOptimisedFloor.map(lineFor)
     );
   }
   if (comparison.ownCopies) {
@@ -126,7 +142,7 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   if (unjudged.length > 0) {
     lines.push("", `❌ The gate couldn't judge everything, so it fails:`, "", ...unjudged.map((reason) => `- ${reason}`));
   }
-  return { failed, blocking, reported, unjudged, summary: `${lines.join("\n")}\n\n${markdown(comparison)}` };
+  return { failed, blocking, improvedWithinOptimisedFloor, reported, unjudged, summary: `${lines.join("\n")}\n\n${markdown(comparison)}` };
 }
 
 export interface SameCodeTally {
