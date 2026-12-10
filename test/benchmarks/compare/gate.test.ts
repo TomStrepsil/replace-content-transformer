@@ -73,10 +73,13 @@ describe("gate", () => {
     expect(gate(comparison([simulated(1.008)]), { ...config, simulationThreshold: 0.01 }, { accepted: false }).failed).toBe(false);
   });
 
-  it("passes a simulated regression that the run with optimisation on reverses", () => {
-    const reversed = simulated(1.01, { optimised: { ratio: 0.97, outcome: "reverses" } });
+  it.each<[string, number, "reverses" | "within noise"]>([
+    ["beyond its floor", 0.97, "reverses"],
+    ["within its floor", 0.99, "within noise"]
+  ])("passes a simulated regression that optimisation on measures faster, %s", (_name, ratio, outcome) => {
+    const regression = simulated(1.01, { optimised: { ratio, outcome } });
 
-    expect(gate(comparison([reversed]), config, { accepted: false }).failed).toBe(false);
+    expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(false);
   });
 
   it("passes a simulated regression that optimisation on measures within the threshold", () => {
@@ -85,10 +88,24 @@ describe("gate", () => {
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(false);
   });
 
-  it("fails on a simulated improvement that optimisation on measures slower than the threshold, within its floor", () => {
+  it("passes a simulated improvement that optimisation on measures slower than the threshold, within its floor", () => {
     const improvement = simulated(0.97, { optimised: { ratio: 1.01, outcome: "within noise" } });
 
-    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(true);
+    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it("lists, under a note, with both figures, a simulated improvement it passed within its optimised floor", () => {
+    const improvement = simulated(0.97, { optimised: { ratio: 1.01, outcome: "within noise" } });
+
+    const { summary } = gate(comparison([improvement]), config, { accepted: false });
+
+    expect(summary.slice(0, summary.indexOf("### Performance:"))).toContain(
+      [
+        "ℹ️ 1 improvement(s) passed, though optimisation on measures them more than 0.5% slower, since that is within its floor, where a change can move a tier-up into or out of the measured run:",
+        "",
+        "- api/regex/web-text-transformer/serial, 64 B chunks, node: 0.970x simulated, 1.010x with optimisation on, which is within its floor"
+      ].join("\n")
+    );
   });
 
   it.each<[string, number, "holds" | "within noise"]>([
@@ -100,8 +117,8 @@ describe("gate", () => {
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
   });
 
-  it("fails on a simulated improvement that the run with optimisation on reverses", () => {
-    const reversed = simulated(0.97, { optimised: { ratio: 1.04, outcome: "reverses" } });
+  it("fails on a simulated improvement that optimisation on measures slower beyond its floor", () => {
+    const reversed = simulated(0.97, { optimised: { ratio: 1.052, outcome: "reverses" } });
 
     expect(gate(comparison([reversed]), config, { accepted: false }).failed).toBe(true);
   });
