@@ -1,4 +1,4 @@
-import { analyse, html, markdown, ONE_PROCESS_WARNING, type ComparisonContext, type PairResult, type WallClockPairResult } from "./report.ts";
+import { analyse, html, markdown, ONE_PROCESS_WARNING, VERDICT_LEGEND, type ComparisonContext, type PairResult, type WallClockPairResult } from "./report.ts";
 import type { MeasuredPair, SimulatedPair, SimulationResult, WorkerResult } from "./protocol.ts";
 import type { RuntimeName } from "./runtime.ts";
 
@@ -189,7 +189,27 @@ describe("markdown", () => {
   });
 
   it("has a row per subject and runtime with the geometric mean and the scenarios at each end of the range", () => {
-    expect(summary).toMatch(/\| 🔺 s \| node \| 1\.20x \| 1\.10x \(small\) – 1\.30x \(large\) \|/);
+    expect(summary).toContain("| s | node | 1.20x | 1.10x (small) – 1.30x (large) |");
+  });
+
+  it("marks each row with how many of its scenarios had each verdict, in the same order whatever order its scenarios came in", () => {
+    const marked = markdown(
+      analyse(
+        [result("node", [pair("s", "x", regressing), pair("s", "y", improving), pair("s", "z", regressing), pair("t", "x", improving), pair("t", "y", regressing)])],
+        context
+      )
+    );
+
+    expect(marked).toContain("| 🟢 1 🔺 2 | s | node |");
+    expect(marked).toContain("| 🟢 1 🔺 1 | t | node |");
+  });
+
+  it("leaves a row whose scenarios are all within noise unmarked", () => {
+    expect(summary).toContain("|  | t | node |");
+  });
+
+  it("explains the marks just above the table", () => {
+    expect(summary).toContain(`${VERDICT_LEGEND}\n\n| Scenarios | Subject |`);
   });
 
   it("shows only the work counters that changed", () => {
@@ -253,7 +273,7 @@ describe("markdown", () => {
   it("labels a simulated row apart from a wall clock row, with its ratios to three places", () => {
     const simulated = markdown(analyse([], context, simulation([simulatedPair("s", "x", 1.0123)])));
 
-    expect(simulated).toContain("| 🔺 s | node, simulated | 1.012x | 1.012x (x) – 1.012x (x) |");
+    expect(simulated).toContain("| s | node, simulated | 1.012x | 1.012x (x) – 1.012x (x) |");
   });
 
   it("doesn't warn about one process per runtime when no runtime was measured by wall clock", () => {

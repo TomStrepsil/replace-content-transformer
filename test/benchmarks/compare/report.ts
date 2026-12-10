@@ -258,12 +258,20 @@ function bytes(value: number): string {
   return `${value.toFixed(0)} B`;
 }
 
-const VERDICT_MARK: Record<Verdict, string> = {
-  regressed: "🔺",
-  improved: "🟢",
-  "within noise": "",
-  inconclusive: "❔"
-};
+const VERDICT_MARKS: [Exclude<Verdict, "within noise">, string][] = [
+  ["improved", "🟢"],
+  ["regressed", "🔺"],
+  ["inconclusive", "❔"]
+];
+
+export const VERDICT_LEGEND = `**Scenarios**: ${VERDICT_MARKS.map(([verdict, mark]) => `${mark} ${verdict}`).join(", ")}, each with how many of the row's scenarios had that verdict. Scenarios within noise have no mark.`;
+
+function verdictCounts(pairs: PairResult[]): string {
+  return VERDICT_MARKS.flatMap(([verdict, mark]) => {
+    const count = pairs.filter((pair) => pair.verdict === verdict).length;
+    return count === 0 ? [] : [`${mark} ${count}`];
+  }).join(" ");
+}
 
 function counterChanges(pairs: PairResult[]): string {
   const changes = pairs.flatMap(({ scenario, counts: { a, b } }) => [
@@ -282,9 +290,8 @@ function allocation(pairs: PairResult[]): string {
 function summaryRow(subject: string, pairs: PairResult[]): string {
   const ordered = pairs.toSorted((x, y) => x.ratio.estimate - y.ratio.estimate);
   const [lowest, highest] = [ordered[0], ordered.at(-1)!];
-  const marks = [...new Set(pairs.map(({ verdict }) => VERDICT_MARK[verdict]).filter(Boolean))].join("");
   const ratio = (value: number) => ratioOf(value, pairs[0].method);
-  return `| ${marks ? `${marks} ` : ""}${literal(subject)} | ${runtimeLabel(pairs[0])} | ${ratio(geometricMean(pairs.map(({ ratio }) => ratio.estimate)))} | ${ratio(lowest.ratio.estimate)} (${literal(lowest.scenario)}) – ${ratio(highest.ratio.estimate)} (${literal(highest.scenario)}) | ${allocation(pairs)} | ${counterChanges(pairs)} |`;
+  return `| ${verdictCounts(pairs)} | ${literal(subject)} | ${runtimeLabel(pairs[0])} | ${ratio(geometricMean(pairs.map(({ ratio }) => ratio.estimate)))} | ${ratio(lowest.ratio.estimate)} (${literal(lowest.scenario)}) – ${ratio(highest.ratio.estimate)} (${literal(highest.scenario)}) | ${allocation(pairs)} | ${counterChanges(pairs)} |`;
 }
 
 function mixedAcrossRuntimes(pairs: PairResult[]): string[] {
@@ -413,8 +420,10 @@ export function markdown(comparison: Comparison): string {
   }
 
   lines.push(
-    "| Subject | Runtime | B/A, geometric mean | Range | Allocation B/A | Work counters |",
-    "| --- | --- | --- | --- | --- | --- |"
+    VERDICT_LEGEND,
+    "",
+    "| Scenarios | Subject | Runtime | B/A, geometric mean | Range | Allocation B/A | Work counters |",
+    "| --- | --- | --- | --- | --- | --- | --- |"
   );
   for (const [, results] of Map.groupBy(pairs, ({ subject, runtime, method }) => `${subject}\u0000${runtime}\u0000${method}`)) {
     lines.push(summaryRow(results[0].subject, results));

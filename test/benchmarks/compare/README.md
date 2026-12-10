@@ -58,7 +58,7 @@ Before measuring, it says how many pairs (subject × scenario × runtime) it sel
 
 ## Reports
 
-- **Markdown:** regressions, largest first, then a row per subject and runtime: geometric mean B/A, its range, allocation, and the work counters that changed (output chunks, most input held back). Counters don't vary between runs, so a change in one explains a change in time.
+- **Markdown:** regressions, largest first, then a row per subject and runtime: how many of its scenarios improved (🟢), regressed (🔺) or were inconclusive (❔), with none marked for those within noise, then geometric mean B/A, its range, allocation, and the work counters that changed (output chunks, most input held back). Counters don't vary between runs, so a change in one explains a change in time.
 - **HTML:** the same, with a table per subject, a row per scenario and runtime, drawn over the A/A′ band.
 - **JSON:** everything, with each pair's rounds, for the gate. `schemaVersion` changes when its shape does.
 
