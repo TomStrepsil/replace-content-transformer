@@ -10,7 +10,7 @@ declare const anchorSearchStateBrand: unique symbol;
 export type StringAnchorSearchState = {
   readonly [anchorSearchStateBrand]?: never;
   /** Content received but not yet reported, and its position in the stream @internal */
-  held: HeldText;
+  held: Readonly<HeldText>;
   /** Index of the current needle being matched in a multi-needle sequence @internal */
   currentNeedleIndex: number;
   /** Length of the held partial match already consumed by earlier anchors @internal */
@@ -109,17 +109,11 @@ export class StringAnchorSearchStrategy
       if (state.currentNeedleIndex === 0) {
         index = text.indexOf(currentNeedle, position);
         if (index === -1) {
-          const to = length - partialMatchLength(text, currentNeedle, length - position);
-          if (to === reported) return;
-          held.reportedTo = to;
-          sink.reportText(text.slice(reported, to));
+          held.reportText(sink, length - partialMatchLength(text, currentNeedle, length - position));
           return;
         }
-        if (index !== reported) {
-          const from = reported;
-          held.reportedTo = reported = index;
-          sink.reportText(text.slice(from, index));
-        }
+        held.reportText(sink, index);
+        reported = index;
       } else {
         const limit = reported + this.guard.maxBufferLength;
         const window = limit < length ? text.slice(0, limit) : text;
@@ -146,9 +140,8 @@ export class StringAnchorSearchStrategy
         continue;
       }
       const from = reported;
-      held.reportedTo = reported = position;
-      const offset = held.streamOffset;
-      if (!sink.reportMatch(text.slice(from, position), [offset + from, offset + position])) return;
+      reported = position;
+      if (!held.reportMatch(sink, text.slice(from, position), from, position)) return;
     }
   }
 }

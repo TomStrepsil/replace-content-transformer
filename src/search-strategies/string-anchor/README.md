@@ -151,7 +151,7 @@ The strategy maintains state to track partial matches and needle sequence progre
 ```typescript
 type StringAnchorSearchState = {
   /** Content received but not yet reported, and its position in the stream */
-  held: HeldText;
+  held: Readonly<HeldText>;
   /** Index of the current needle being matched in a multi-needle sequence */
   currentNeedleIndex: number;
   /** Length of the held partial match already consumed by earlier anchors */
@@ -159,7 +159,7 @@ type StringAnchorSearchState = {
 };
 ```
 
-These fields are internal to the strategy, and hidden from its published types. `held` is shared with the regex strategies. It joins each chunk to what it holds, and after each scan keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws. The scan reports to the engine's sink itself, setting `held.reportedTo` before each call, which saves a call per report on match-dense input.
+These fields are internal to the strategy, and hidden from its published types. `held` is shared with the regex strategies. It joins each chunk to what it holds, reports text and matches to the engine's sink in order, and after each scan keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws.
 
 **State behavior:**
 
