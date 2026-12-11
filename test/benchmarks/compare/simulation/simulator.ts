@@ -6,8 +6,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { WorkerPlan, WorkerResult } from "../protocol.ts";
 import type { LoadOptions } from "../subjects/types.ts";
-import { measuredCost, type SimulatedCost } from "./callgrind.ts";
-import { MEASURED_RUN, type Optimisation } from "./runs.ts";
+import { measuredCost, partCosts, type SimulatedCost } from "./callgrind.ts";
+import { MEASURED_RUN } from "./runs.ts";
+import { readingsFrom, type Reading, type Schedule } from "./steady-state.ts";
 
 const IMAGE = "bench-compare-simulation";
 const IMAGE_DIRECTORY = "test/benchmarks/compare/simulation";
@@ -25,6 +26,11 @@ export interface SimulationTask {
   load: Omit<LoadOptions, "ownTooling">;
 }
 
+/** One side of one scenario, to be simulated with optimisation on for as long as `plan` says. */
+export interface SteadyStateTask extends SimulationTask {
+  schedule: Schedule;
+}
+
 export interface Simulator {
   /** Node's version in the image. */
   version: string;
@@ -34,8 +40,10 @@ export interface Simulator {
   jobs: number;
   /** Runs the measuring worker without measuring, natively in the image, to pair, check and count the scenarios of each side. */
   check(plan: WorkerPlan): WorkerResult;
-  /** Each task's cost, or why it couldn't be measured, in the order given. */
-  measure(tasks: SimulationTask[], optimisation: Optimisation): Promise<(SimulatedCost | Error)[]>;
+  /** Each task's cost with optimisation off, or why it couldn't be measured, in the order given. */
+  measure(tasks: SimulationTask[]): Promise<(SimulatedCost | Error)[]>;
+  /** The task's readings with optimisation on, or why it couldn't be measured, sharing the jobs with every other task. */
+  measureSteadyState(task: SteadyStateTask): Promise<Reading[] | Error>;
   stop(): void;
 }
 
@@ -58,17 +66,21 @@ function docker(args: string[]): Promise<{ status: number | null; output: string
   });
 }
 
-async function inPool<T, R>(items: T[], limit: number, each: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  const lane = async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await each(items[index]);
+/** Runs at most `limit` of the work given to it at once, starting the rest in the order given as each finishes. */
+function limiter(limit: number) {
+  let running = 0;
+  const waiting: (() => void)[] = [];
+  return async <R>(work: () => Promise<R>): Promise<R> => {
+    if (running < limit) running++;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await work();
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else running--;
     }
   };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
-  return results;
 }
 
 /** The hash of the files the simulation image is built from: two images with the same hash give the same costs. */
@@ -133,8 +145,34 @@ export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; 
   ).trim();
   const execIn = (args: string[]) => execFileSync("docker", ["exec", container, ...args], { encoding: "utf8" }).trim();
   const checkWorker = fileURLToPath(new URL("../worker.js", import.meta.url));
-  const simulationWorker = fileURLToPath(new URL("./worker.js", import.meta.url));
+  const workers = {
+    unoptimised: fileURLToPath(new URL("./worker.js", import.meta.url)),
+    optimised: fileURLToPath(new URL("./steady-state-worker.js", import.meta.url))
+  };
+  const inJobs = limiter(jobs);
+  let processes = 0;
+  const nextOut = () => path.join(scratch, `simulation-${processes++}.out`);
   mkdirSync(scratch, { recursive: true });
+
+  function simulate<R>(
+    { mode, task, out, plan = [] }: { mode: keyof typeof workers; task: SimulationTask; out: string; plan?: string[] },
+    resultOf: () => R
+  ): Promise<R | Error> {
+    return inJobs(async () => {
+      const worker = [workers[mode], task.side, task.subject, task.scenario, JSON.stringify(task.load), ...plan];
+      const { status, output } = await docker(["exec", container, "simulate", out, mode, ...worker]);
+      try {
+        const log = existsSync(`${out}.log`) ? readFileSync(`${out}.log`, "utf8").trim() : "";
+        if (status !== 0) return new Error(`exited with status ${status}: ${tail(`${output}\n${log}`)}`);
+        if (log) return new Error(`valgrind reported: ${tail(log)}`);
+        return resultOf();
+      } catch (error) {
+        return error instanceof Error ? error : new Error(String(error));
+      } finally {
+        for (const file of [out, `${out}.log`]) rmSync(file, { force: true });
+      }
+    });
+  }
 
   try {
     return {
@@ -148,37 +186,23 @@ export function startSimulator({ repoRoot, scratch, jobs }: { repoRoot: string; 
         execFileSync("docker", ["exec", container, "node", checkWorker, planFile], { stdio: ["ignore", STDERR, STDERR] });
         return JSON.parse(readFileSync(plan.output, "utf8"));
       },
-      async measure(tasks, optimisation) {
+      measure(tasks) {
         let done = 0;
         const step = Math.max(1, Math.ceil(tasks.length / PROGRESS_STEPS));
-        return inPool(tasks.map((task, index) => ({ task, index })), jobs, async ({ task, index }) => {
-          const out = path.join(scratch, `${optimisation}-${index}.out`);
-          const { status, output } = await docker([
-            "exec",
-            container,
-            "simulate",
-            out,
-            optimisation,
-            simulationWorker,
-            task.side,
-            task.subject,
-            task.scenario,
-            JSON.stringify(task.load)
-          ]);
-          if (++done % step === 0 || done === tasks.length) console.error(`  ${done} of ${tasks.length} simulated`);
-          try {
-            if (status !== 0) {
-              const log = existsSync(`${out}.log`) ? readFileSync(`${out}.log`, "utf8") : "";
-              return new Error(`exited with status ${status}: ${tail(`${output}\n${log}`)}`);
-            }
-            return measuredCost(readFileSync(out, "utf8"), MEASURED_RUN);
-          } catch (error) {
-            return error instanceof Error ? error : new Error(String(error));
-          } finally {
-            rmSync(out, { force: true });
-            rmSync(`${out}.log`, { force: true });
-          }
-        });
+        return Promise.all(
+          tasks.map(async (task) => {
+            const out = nextOut();
+            const cost = await simulate({ mode: "unoptimised", task, out }, () => measuredCost(readFileSync(out, "utf8"), MEASURED_RUN));
+            if (++done % step === 0 || done === tasks.length) console.error(`  ${done} of ${tasks.length} simulated`);
+            return cost;
+          })
+        );
+      },
+      measureSteadyState({ schedule, ...task }) {
+        const out = nextOut();
+        return simulate({ mode: "optimised", task, out, plan: [JSON.stringify(schedule)] }, () =>
+          readingsFrom(partCosts(readFileSync(out, "utf8"), MEASURED_RUN), schedule)
+        );
       },
       stop() {
         spawnSync("docker", ["rm", "--force", container], { stdio: "ignore" });

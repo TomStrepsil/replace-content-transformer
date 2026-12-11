@@ -619,7 +619,7 @@ export function pageOf(
 
   <details class="notes">
     <summary>How this was measured</summary>
-    <p>Each scenario ran alone on Node, simulated under valgrind with optimisation off, which repeats exactly whatever machine runs it. The cost is in CodSpeed's own scaled units, so the page compares costs only with each other.</p>
+    <p>Each scenario ran alone on Node, simulated under valgrind with optimisation off, which repeats whatever machine runs it, to within a few hundred instructions where a GC lands in the measured run. The cost is in CodSpeed's own scaled units, so the page compares costs only with each other.</p>
     <p>Each commit ran its own source with the dependencies its lockfile resolved. The drivers route each API era's exports onto the same subjects, so a line continues across an era change, though the change of driver there can move it too. A scenario whose output was wrong at a commit has no point there, and isn't compared.</p>
     <p>Click a point or a column for its commit, or shift-click for its PR.</p>
   </details>

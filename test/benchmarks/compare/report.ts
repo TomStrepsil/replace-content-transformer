@@ -13,10 +13,10 @@ import {
   type Verdict,
   wholeCycles
 } from "./statistics.ts";
-import { logRatio } from "./simulation/callgrind.ts";
+import { logRatio, simulatedRatio } from "./simulation/callgrind.ts";
 import type { WorkCounts } from "./subjects/types.ts";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 const PROCESSES_FOR_A_VERDICT = 2;
 
@@ -50,8 +50,8 @@ export interface SimulatedPairResult extends MeasuredResult {
   /** CodSpeed's estimate of the cycles one run takes, in its own scaled units, with optimisation off. */
   cycles: { a: number; b: number };
   instructions: { a: number; b: number };
-  /** Measured again with optimisation on, for a change beyond the floor. */
-  optimised?: { ratio: number; outcome: OptimisedOutcome } | { failure: string };
+  /** Measured again with optimisation on, for a change beyond the floor: B/A at its steady state, why it had none, so is judged with optimisation off, or why it failed. */
+  optimised?: { ratio: number; outcome: OptimisedOutcome } | { unsteady: string } | { failure: string };
 }
 
 export interface WallClockPairResult extends MeasuredResult {
@@ -218,6 +218,7 @@ function optimisedOutcome(logRatio: number, optimisedLogRatio: number, optimised
 
 function optimisedResult(optimised: NonNullable<SimulatedPair["optimised"]>, unoptimised: number, optimisedFloor: number): NonNullable<SimulatedPairResult["optimised"]> {
   if ("failure" in optimised) return { failure: optimised.failure };
+  if (optimised.unsteady) return { unsteady: optimised.unsteady };
   const optimisedLogRatio = logRatio(optimised);
   return { ratio: Math.exp(optimisedLogRatio), outcome: optimisedOutcome(unoptimised, optimisedLogRatio, optimisedFloor) };
 }
@@ -243,8 +244,7 @@ function simulated(pair: SimulatedPair, { floor, optimisedFloor }: SimulationRes
 }
 
 const times = (ratio: number) => `${ratio.toFixed(2)}x`;
-const SIMULATED_RATIO_DIGITS = 3;
-const ratioOf = (ratio: number, method: Method) => (method === "simulation" ? `${ratio.toFixed(SIMULATED_RATIO_DIGITS)}x` : times(ratio));
+const ratioOf = (ratio: number, method: Method) => (method === "simulation" ? simulatedRatio(ratio) : times(ratio));
 const interval = ({ low, high }: Band) => `${times(low)}–${times(high)}`;
 const PERCENT_DIGITS = 2;
 const percent = (fraction: number) => `${Number((fraction * 100).toFixed(PERCENT_DIGITS))}%`;
@@ -301,6 +301,7 @@ function mixedAcrossRuntimes(pairs: PairResult[]): string[] {
 function optimisedDetail(optimised: SimulatedPairResult["optimised"]): string {
   if (!optimised) return "";
   if ("failure" in optimised) return `; optimised, the simulation failed (${literal(optimised.failure.split("\n")[0])})`;
+  if ("unsteady" in optimised) return `; optimised, no steady state (${literal(optimised.unsteady)}), so judged unoptimised`;
   return `; optimised ${ratioOf(optimised.ratio, "simulation")}, ${OPTIMISED_OUTCOME_TEXT[optimised.outcome]}`;
 }
 
@@ -330,7 +331,7 @@ export function markdown(comparison: Comparison): string {
     "",
     ...(simulation
       ? [
-          `**Simulated** on Node (valgrind-codspeed ${simulation.valgrind}), each side and scenario in its own process, with optimisation off: floor ±${percent(Math.expm1(simulation.floor))}. A change beyond it is simulated again with optimisation on, floor ±${percent(Math.expm1(simulation.optimisedFloor))}.`,
+          `**Simulated** on Node (valgrind-codspeed ${simulation.valgrind}), each side and scenario in its own process, with optimisation off: floor ±${percent(Math.expm1(simulation.floor))}. A change beyond it is simulated again with optimisation on, after two warm-up lengths long enough for V8 to optimise it, floor ±${percent(Math.expm1(simulation.optimisedFloor))}. One whose cost or B/A still moves between the two is judged unoptimised.`,
           ""
         ]
       : []),
@@ -550,6 +551,7 @@ function timeMarks(pair: PairResult, x: (value: number) => number): string {
 function optimisedCell(pair: PairResult): string {
   if (pair.method === "wall clock" || !pair.optimised) return "–";
   if ("failure" in pair.optimised) return `<span title="${escapeHtml(pair.optimised.failure)}">failed</span>`;
+  if ("unsteady" in pair.optimised) return `<span title="${escapeHtml(pair.optimised.unsteady)}">no steady state</span>`;
   return `${ratioOf(pair.optimised.ratio, "simulation")}<br><small>${pair.optimised.outcome}</small>`;
 }
 
