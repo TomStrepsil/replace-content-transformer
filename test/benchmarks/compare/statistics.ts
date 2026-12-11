@@ -143,7 +143,7 @@ export function geometricMean(ratios: number[]): number {
   return Math.exp(ratios.reduce((sum, ratio) => sum + Math.log(ratio), 0) / ratios.length);
 }
 
-/** A simulated ratio repeats exactly, so it has no interval: it is a change when it lies beyond the floor. */
+/** A simulated ratio repeats far inside the floor, so it has no interval: it is a change when it lies beyond the floor. */
 export function simulatedVerdict(logRatio: number, floor: number): Verdict {
   if (logRatio > floor) return "regressed";
   if (logRatio < -floor) return "improved";

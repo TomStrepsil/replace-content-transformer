@@ -8,13 +8,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { measure } from "mitata";
 import { interleave, type Measure, type Pair, type Round } from "./scheduler.ts";
 import { currentRuntime, heapProbe, machine, runtimeVersion, seededRandom } from "./runtime.ts";
-import { pairKey, type MeasuredPair, type Side, type Unpaired, type WorkerPlan, type WorkerResult } from "./protocol.ts";
+import { pairKey, SIDE_NAMES, type MeasuredPair, type Side, type Unpaired, type WorkerPlan, type WorkerResult } from "./protocol.ts";
 import { loadSubjects } from "./sides.ts";
 import { loadFailureOf, loadOf } from "./subjects/index.ts";
 import type { LoadedSubjects, Scenario, Subject } from "./subjects/types.ts";
 
 const SIDES: Side[] = ["a", "aPrime", "b"];
-const SIDE_NAMES: Record<Side, string> = { a: "the base", aPrime: "the base's second copy", b: "the head" };
 const MIN_SAMPLES = 4;
 const BATCH_THRESHOLD_NS = 65_536;
 const BATCH_UNROLL = 4;

@@ -1,11 +1,13 @@
 import { gate, sameCodeTally, type GateConfig } from "./gate.ts";
-import type { Comparison, PairResult, SimulatedPairResult, WallClockPairResult } from "./report.ts";
+import type { Comparison, OptimisedOutcome, PairResult, SimulatedPairResult, WallClockPairResult } from "./report.ts";
 import type { RuntimeName } from "./runtime.ts";
 
 const config: GateConfig = { simulationThreshold: 0.005, wallClock: { blocking: false, threshold: 0.05, shortStreamThreshold: 0.1 } };
 const blockingWallClock: GateConfig = { ...config, wallClock: { ...config.wallClock, blocking: true } };
 const counts = { a: { outputChunks: 1, peakHeld: 0 }, b: { outputChunks: 1, peakHeld: 0 } };
 const exactly = (value: number) => ({ estimate: value, low: value, high: value });
+const steady = (ratio: number, outcome: OptimisedOutcome) => ({ ratio, outcome });
+const unsteady = (earlier: number, later: number) => ({ unsteady: `B/A moved from ${earlier.toFixed(3)}x to ${later.toFixed(3)}x between 1000 and 2000 runs` });
 
 function simulated(ratio: number, { optimised, scenario = "64 B chunks" }: { optimised?: SimulatedPairResult["optimised"]; scenario?: string } = {}): SimulatedPairResult {
   return {
@@ -47,7 +49,7 @@ function wallClock(ratio: number, verdict: PairResult["verdict"], { runtime = "b
 
 function comparison(pairs: PairResult[], extra: Partial<Comparison> = {}): Comparison {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     base: { ref: "base", sha: "aaaa" },
     head: { ref: "working tree", sha: "bbbb" },
     floor: Math.log(1.02),
@@ -77,31 +79,31 @@ describe("gate", () => {
     ["beyond its floor", 0.97, "reverses"],
     ["within its floor", 0.99, "within noise"]
   ])("passes a simulated regression that optimisation on measures faster, %s", (_name, ratio, outcome) => {
-    const regression = simulated(1.01, { optimised: { ratio, outcome } });
+    const regression = simulated(1.01, { optimised: steady(ratio, outcome) });
 
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(false);
   });
 
   it("passes a simulated regression that optimisation on measures within the threshold", () => {
-    const regression = simulated(1.006, { optimised: { ratio: 1.005, outcome: "within noise" } });
+    const regression = simulated(1.006, { optimised: steady(1.005, "within noise") });
 
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(false);
   });
 
   it("passes a simulated improvement that optimisation on measures slower than the threshold, within its floor", () => {
-    const improvement = simulated(0.97, { optimised: { ratio: 1.01, outcome: "within noise" } });
+    const improvement = simulated(0.97, { optimised: steady(1.01, "within noise") });
 
     expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(false);
   });
 
   it("lists, under a note, with both figures, a simulated improvement it passed within its optimised floor", () => {
-    const improvement = simulated(0.97, { optimised: { ratio: 1.01, outcome: "within noise" } });
+    const improvement = simulated(0.97, { optimised: steady(1.01, "within noise") });
 
     const { summary } = gate(comparison([improvement]), config, { accepted: false });
 
     expect(summary.slice(0, summary.indexOf("### Performance:"))).toContain(
       [
-        "ℹ️ 1 improvement(s) passed, though optimisation on measures them more than 0.5% slower, since that is within its floor, where a change can move a tier-up into or out of the measured run:",
+        "ℹ️ 1 improvement(s) passed, though optimisation on measures them more than 0.5% slower, since that is within its floor:",
         "",
         "- api/regex/web-text-transformer/serial, 64 B chunks, node: 0.970x simulated, 1.010x with optimisation on, which is within its floor"
       ].join("\n")
@@ -112,19 +114,19 @@ describe("gate", () => {
     ["beyond its floor", 1.03, "holds"],
     ["within its floor, but above the threshold", 1.01, "within noise"]
   ])("fails on a simulated regression that optimisation on measures %s", (_name, ratio, outcome) => {
-    const regression = simulated(1.01, { optimised: { ratio, outcome } });
+    const regression = simulated(1.01, { optimised: steady(ratio, outcome) });
 
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
   });
 
   it("fails on a simulated improvement that optimisation on measures slower beyond its floor", () => {
-    const reversed = simulated(0.97, { optimised: { ratio: 1.052, outcome: "reverses" } });
+    const reversed = simulated(0.97, { optimised: steady(1.052, "reverses") });
 
     expect(gate(comparison([reversed]), config, { accepted: false }).failed).toBe(true);
   });
 
   it.each(["holds", "within noise"] as const)("passes a simulated improvement that optimisation on leaves %s", (outcome) => {
-    const improvement = simulated(0.97, { optimised: { ratio: 0.99, outcome } });
+    const improvement = simulated(0.97, { optimised: steady(0.99, outcome) });
 
     expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(false);
   });
@@ -145,6 +147,52 @@ describe("gate", () => {
     const regression = simulated(1.01, { optimised: { failure: "on the head: exited with status 1" } });
 
     expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("fails on a simulated regression above the threshold whose run with optimisation on found no steady state, however fast that ran", () => {
+    const regression = simulated(1.01, { optimised: unsteady(0.95, 0.9) });
+
+    expect(gate(comparison([regression]), config, { accepted: false }).failed).toBe(true);
+  });
+
+  it("passes a simulated regression within the threshold whose run with optimisation on found no steady state, however slow that ran", () => {
+    const regression = simulated(1.008, { optimised: unsteady(1.05, 1.1) });
+
+    expect(gate(comparison([regression]), { ...config, simulationThreshold: 0.01 }, { accepted: false }).failed).toBe(false);
+  });
+
+  it("passes a simulated improvement whose run with optimisation on found no steady state, however slow that ran", () => {
+    const improvement = simulated(0.97, { optimised: unsteady(1.05, 1.1) });
+
+    expect(gate(comparison([improvement]), config, { accepted: false }).failed).toBe(false);
+  });
+
+  it("judges a pair with no steady state with optimisation on rather than leaving it unjudged", () => {
+    const improvement = simulated(0.97, { optimised: unsteady(1.05, 1.1) });
+
+    expect(gate(comparison([improvement]), config, { accepted: false }).unjudged).toEqual([]);
+  });
+
+  it("lists, under a note, with why, each pair it judged with optimisation off since optimisation on found no steady state", () => {
+    const pairs = [simulated(0.97, { optimised: unsteady(1.05, 1.1) }), simulated(0.96, { optimised: steady(0.97, "holds"), scenario: "1 KiB chunks" })];
+
+    const { summary } = gate(comparison(pairs), config, { accepted: false });
+
+    expect(summary.slice(0, summary.indexOf("### Performance:"))).toContain(
+      [
+        "ℹ️ 1 pair(s) judged with optimisation off, which repeats far inside its floor, since with it on a side's cost didn't settle, or B/A differed between two warm-up lengths:",
+        "",
+        "- api/regex/web-text-transformer/serial, 64 B chunks, node: 0.970x simulated, no steady state with optimisation on (B/A moved from 1.050x to 1.100x between 1000 and 2000 runs), so judged with it off"
+      ].join("\n")
+    );
+  });
+
+  it("names, among its regressions, one it judged with optimisation off since optimisation on found no steady state", () => {
+    const { summary } = gate(comparison([simulated(1.01, { optimised: unsteady(0.95, 0.9) })]), config, { accepted: false });
+
+    expect(summary.slice(0, summary.indexOf("ℹ️"))).toContain(
+      "- api/regex/web-text-transformer/serial, 64 B chunks, node: 1.010x simulated, no steady state with optimisation on (B/A moved from 0.950x to 0.900x between 1000 and 2000 runs), so judged with it off"
+    );
   });
 
   it("reports, without failing, a wall clock regression while wall clock doesn't block", () => {

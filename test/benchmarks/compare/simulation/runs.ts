@@ -1,15 +1,8 @@
-export type Optimisation = "unoptimised" | "optimised";
-
 /**
- * Runs of a scenario before and inside the measured region. Unoptimised, the
- * warm-up matches CodSpeed's own: enough to fill inline caches before the one
- * run counted. Optimised, it is long enough for V8 to tier the hot functions
- * up, and the cost is the mean of several runs.
+ * Runs of a scenario simulated with optimisation off before the one run
+ * measured. It matches CodSpeed's own warm-up: enough to fill inline caches.
  */
-export const RUNS: Record<Optimisation, { warmUp: number; measured: number }> = {
-  unoptimised: { warmUp: 7, measured: 1 },
-  optimised: { warmUp: 20, measured: 10 }
-};
+export const WARM_UP_RUNS = 7;
 
-/** The name the worker gives its measured region, which labels it in the callgrind output. */
+/** The name a worker gives its measured region, which labels it in the callgrind output. */
 export const MEASURED_RUN = "bench-compare-measured-run";

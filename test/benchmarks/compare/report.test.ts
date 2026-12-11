@@ -1,5 +1,5 @@
 import { analyse, html, markdown, ONE_PROCESS_WARNING, type ComparisonContext, type PairResult, type WallClockPairResult } from "./report.ts";
-import type { MeasuredPair, SimulatedPair, SimulationResult, WorkerResult } from "./protocol.ts";
+import type { MeasuredPair, SimulatedPair, SimulationResult, SteadyStateCost, WorkerResult } from "./protocol.ts";
 import type { RuntimeName } from "./runtime.ts";
 
 const context: ComparisonContext = {
@@ -34,15 +34,18 @@ function wallClock(result: PairResult): WallClockPairResult {
   return result;
 }
 
-function simulatedPair(subject: string, scenario: string, ratio: number, optimised?: number | "failed"): SimulatedPair {
-  const cost = (cycles: number) => ({ instructions: cycles / 200, cycles });
+const simulatedCost = (cycles: number) => ({ instructions: cycles / 200, cycles });
+const unsteady = (why: string): SteadyStateCost => ({ a: simulatedCost(1e6), b: simulatedCost(1.05e6), unsteady: why });
+
+function simulatedPair(subject: string, scenario: string, ratio: number, optimised?: number | "failed" | SteadyStateCost): SimulatedPair {
   return {
     subject,
     scenario,
     shortStream: false,
-    cost: { a: cost(1e6), b: cost(1e6 * ratio) },
+    cost: { a: simulatedCost(1e6), b: simulatedCost(1e6 * ratio) },
     ...(optimised === "failed" && { optimised: { failure: "exited with status 1" } }),
-    ...(typeof optimised === "number" && { optimised: { a: cost(1e6), b: cost(1e6 * optimised) } }),
+    ...(typeof optimised === "number" && { optimised: { a: simulatedCost(1e6), b: simulatedCost(1e6 * optimised) } }),
+    ...(typeof optimised === "object" && { optimised }),
     counts: { a: counts, b: counts }
   };
 }
@@ -118,7 +121,7 @@ describe("analyse", () => {
 });
 
 describe("analyse, with simulation", () => {
-  it("classifies a simulated pair by the floor alone, since it repeats exactly", () => {
+  it("classifies a simulated pair by the floor alone, since it repeats far inside it", () => {
     const { pairs } = analyse(
       [],
       context,
@@ -144,12 +147,19 @@ describe("analyse, with simulation", () => {
       ])
     );
 
-    expect(pairs.map((pair) => pair.method === "simulation" && pair.optimised && ("failure" in pair.optimised ? "failed" : pair.optimised.outcome))).toEqual([
+    expect(pairs.map((pair) => pair.method === "simulation" && pair.optimised && ("failure" in pair.optimised ? "failed" : "outcome" in pair.optimised ? pair.optimised.outcome : pair.optimised))).toEqual([
       "holds",
       "within noise",
       "reverses",
       "failed"
     ]);
+  });
+
+  it("gives no verdict with optimisation on for a pair with no steady state, only why", () => {
+    const why = "B/A moved from 0.950x to 1.050x between 1000 and 2000 runs";
+    const { pairs } = analyse([], context, simulation([simulatedPair("s", "x", 1.1, unsteady(why))]));
+
+    expect(pairs[0].method === "simulation" && pairs[0].optimised).toEqual({ unsteady: why });
   });
 
   it("puts simulation's pairs and those it couldn't compare on Node", () => {
@@ -248,6 +258,13 @@ describe("markdown", () => {
     const simulated = markdown(analyse([], context, simulation([simulatedPair("s", "x", 1.12, 1.005)])));
 
     expect(simulated).toContain("- s, x, node, simulated: 1.120x unoptimised; optimised 1.005x, within noise, so it may matter less once optimised");
+  });
+
+  it("says a simulated regression with no steady state with optimisation on is judged unoptimised, and why", () => {
+    const why = "the head's cost rose 3.0% between 1000 and 2000 runs";
+    const simulated = markdown(analyse([], context, simulation([simulatedPair("s", "x", 1.12, unsteady(why))])));
+
+    expect(simulated).toContain(`- s, x, node, simulated: 1.120x unoptimised; optimised, no steady state (${why}), so judged unoptimised`);
   });
 
   it("labels a simulated row apart from a wall clock row, with its ratios to three places", () => {

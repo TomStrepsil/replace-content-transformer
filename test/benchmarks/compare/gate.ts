@@ -1,4 +1,4 @@
-import { markdown, type Comparison, type PairResult, type SimulatedPairResult, type WallClockPairResult } from "./report.ts";
+import { markdown, type Comparison, type OptimisedOutcome, type PairResult, type SimulatedPairResult, type WallClockPairResult } from "./report.ts";
 import type { RuntimeName } from "./runtime.ts";
 
 export interface GateConfig {
@@ -14,6 +14,8 @@ export interface GateResult {
   blocking: PairResult[];
   /** Improvements that optimisation on measures slower than `simulationThreshold`, but within the optimised floor, so they pass. */
   improvedWithinOptimisedFloor: SimulatedPairResult[];
+  /** Pairs that found no steady state with optimisation on, so were judged with it off. */
+  unsteady: SimulatedPairResult[];
   /** Wall clock regressions shown, but not blocking. */
   reported: WallClockPairResult[];
   /** Why the gate couldn't judge everything it needed to. */
@@ -28,6 +30,8 @@ const percent = (fraction: number) => `${Number((fraction * 100).toFixed(2))}%`;
 const times = (ratio: number) => `${ratio.toFixed(3)}x`;
 
 const optimisedReading = (pair: SimulatedPairResult) => (pair.optimised && "ratio" in pair.optimised ? pair.optimised : undefined);
+
+const isUnsteady = (pair: PairResult): pair is SimulatedPairResult => pair.method === "simulation" && !!pair.optimised && "unsteady" in pair.optimised;
 
 function slowerThanThreshold(pair: SimulatedPairResult, config: GateConfig): boolean {
   if (pair.verdict !== "regressed" && pair.verdict !== "improved") return false;
@@ -51,25 +55,31 @@ function mayHideWallClockRegression(pair: WallClockPairResult, config: GateConfi
 
 const optimisedFailure = (pair: PairResult) => (pair.method === "simulation" && pair.optimised && "failure" in pair.optimised ? pair.optimised.failure : undefined);
 
+const OUTCOME_TEXT: Record<OptimisedOutcome, string> = { holds: "holds", reverses: "reverses it", "within noise": "is within its floor" };
+
+function optimisedText(optimised: SimulatedPairResult["optimised"]): string {
+  if (!optimised) return "not simulated with optimisation on";
+  if ("failure" in optimised) return `simulating with optimisation on failed ${optimised.failure}`;
+  if ("unsteady" in optimised) return `no steady state with optimisation on (${optimised.unsteady}), so judged with it off`;
+  return `${times(optimised.ratio)} with optimisation on, which ${OUTCOME_TEXT[optimised.outcome]}`;
+}
+
 function lineFor(pair: PairResult): string {
   const where = `${pair.subject}, ${pair.scenario}, ${pair.runtime}`;
   if (pair.method === "wall clock") return `- ${where}: ${times(pair.ratio.estimate)} (${times(pair.ratio.low)}–${times(pair.ratio.high)}), by wall clock`;
-  const optimised = !pair.optimised
-    ? "not simulated with optimisation on"
-    : "failure" in pair.optimised
-      ? `simulating with optimisation on failed ${pair.optimised.failure}`
-      : `${times(pair.optimised.ratio)} with optimisation on, which ${pair.optimised.outcome === "holds" ? "holds" : pair.optimised.outcome === "reverses" ? "reverses it" : "is within its floor"}`;
-  return `- ${where}: ${times(pair.ratio.estimate)} simulated, ${optimised}`;
+  return `- ${where}: ${times(pair.ratio.estimate)} simulated, ${optimisedText(pair.optimised)}`;
 }
 
 /**
  * Fails on a simulated Node change that optimisation on measures as a
  * slowdown above `simulationThreshold`, or optimisation off where it wasn't
- * simulated with it on, unless optimisation off measures it as an improvement
- * and on puts it within the optimised floor, and on anything Node couldn't be judged on. Bun and Deno, by wall
- * clock, only report until `wallClock.blocking`, when they are held to their
- * own thresholds, and an inconclusive pair that may exceed them is unjudged. A PR that accepts its
- * regressions passes, with them listed, but nothing passes unjudged.
+ * simulated with it on or found no steady state there, unless optimisation off
+ * measures it as an improvement and on puts it within the optimised floor, and
+ * on anything Node couldn't be judged on. Bun and Deno, by wall clock, only
+ * report until `wallClock.blocking`, when they are held to their own
+ * thresholds, and an inconclusive pair that may exceed them is unjudged. A PR
+ * that accepts its regressions passes, with them listed, but nothing passes
+ * unjudged.
  */
 export function gate(comparison: Comparison, config: GateConfig, { accepted }: { accepted: boolean }): GateResult & { summary: string } {
   const blocks = (runtime: RuntimeName) => runtime === "node" || config.wallClock.blocking;
@@ -78,6 +88,7 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   );
   const simulatedSlower = comparison.pairs.filter((pair): pair is SimulatedPairResult => pair.method === "simulation" && slowerThanThreshold(pair, config));
   const improvedWithinOptimisedFloor = simulatedSlower.filter(improvesWithinOptimisedFloor);
+  const unsteady = comparison.pairs.filter(isUnsteady);
   const blocking = [
     ...simulatedSlower.filter((pair) => !improvesWithinOptimisedFloor(pair)),
     ...(config.wallClock.blocking ? wallClockRegressions : [])
@@ -106,7 +117,7 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   const failed = unjudged.length > 0 || (blocking.length > 0 && !accepted);
 
   const lines = ["### Performance gate", ""];
-  const limit = `Node simulated more than ${percent(config.simulationThreshold)} slower with optimisation on, or with it off where it wasn't simulated with it on, other than an improvement that optimisation on puts within its floor`;
+  const limit = `Node simulated more than ${percent(config.simulationThreshold)} slower with optimisation on, or with it off where it wasn't simulated with it on or found no steady state there, other than an improvement that optimisation on puts within its floor`;
   if (blocking.length === 0) lines.push(`✅ No regression: ${limit}.`);
   else {
     lines.push(
@@ -120,9 +131,17 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   if (improvedWithinOptimisedFloor.length > 0) {
     lines.push(
       "",
-      `ℹ️ ${improvedWithinOptimisedFloor.length} improvement(s) passed, though optimisation on measures them more than ${percent(config.simulationThreshold)} slower, since that is within its floor, where a change can move a tier-up into or out of the measured run:`,
+      `ℹ️ ${improvedWithinOptimisedFloor.length} improvement(s) passed, though optimisation on measures them more than ${percent(config.simulationThreshold)} slower, since that is within its floor:`,
       "",
       ...improvedWithinOptimisedFloor.map(lineFor)
+    );
+  }
+  if (unsteady.length > 0) {
+    lines.push(
+      "",
+      `ℹ️ ${unsteady.length} pair(s) judged with optimisation off, which repeats far inside its floor, since with it on a side's cost didn't settle, or B/A differed between two warm-up lengths:`,
+      "",
+      ...unsteady.map(lineFor)
     );
   }
   if (comparison.ownCopies) {
@@ -142,7 +161,7 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   if (unjudged.length > 0) {
     lines.push("", `❌ The gate couldn't judge everything, so it fails:`, "", ...unjudged.map((reason) => `- ${reason}`));
   }
-  return { failed, blocking, improvedWithinOptimisedFloor, reported, unjudged, summary: `${lines.join("\n")}\n\n${markdown(comparison)}` };
+  return { failed, blocking, improvedWithinOptimisedFloor, unsteady, reported, unjudged, summary: `${lines.join("\n")}\n\n${markdown(comparison)}` };
 }
 
 export interface SameCodeTally {

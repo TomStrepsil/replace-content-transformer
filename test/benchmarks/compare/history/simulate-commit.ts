@@ -36,8 +36,7 @@ export async function simulateCommit({
     try {
       const checked = simulator.check({ sides, ownCopies: [], subjectIds, sampleAllocation: false, output: path.join(scratch, "check.result.json") });
       const costs = await simulator.measure(
-        checked.pairs.map(({ subject, scenario }) => ({ side: sides.a, subject, scenario, load: { only: checked.loads[subject] } })),
-        "unoptimised"
+        checked.pairs.map(({ subject, scenario }) => ({ side: sides.a, subject, scenario, load: { only: checked.loads[subject] } }))
       );
       const results: PointResult[] = [];
       const failures: string[] = [];

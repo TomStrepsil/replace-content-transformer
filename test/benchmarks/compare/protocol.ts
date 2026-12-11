@@ -6,6 +6,8 @@ import type { SubjectLoad, WorkCounts } from "./subjects/types.ts";
 /** The base (A), a second copy of the base (A′), and the head (B). */
 export type Side = "a" | "aPrime" | "b";
 
+export const SIDE_NAMES: Record<Side, string> = { a: "the base", aPrime: "the base's second copy", b: "the head" };
+
 export const pairKey = (subject: string, scenario: string) => `${subject}\u0000${scenario}`;
 
 /** How a worker measures by wall clock, interleaving the sides of each pair. */
@@ -74,13 +76,21 @@ export interface WorkerResult {
   loads: Record<string, SubjectLoad>;
 }
 
+/** Each side's cost per run with optimisation on, after the longer of the two warm-up lengths both sides were read at. */
+export interface SteadyStateCost {
+  a: SimulatedCost;
+  b: SimulatedCost;
+  /** Why the readings aren't a steady state that agrees across both lengths, so the pair is judged with optimisation off. */
+  unsteady?: string;
+}
+
 /** A pair measured by simulation, one process per side, with optimisation off, and again with it on when that differed beyond the floor. */
 export interface SimulatedPair {
   subject: string;
   scenario: string;
   shortStream: boolean;
   cost: { a: SimulatedCost; b: SimulatedCost };
-  optimised?: { a: SimulatedCost; b: SimulatedCost } | { failure: string };
+  optimised?: SteadyStateCost | { failure: string };
   counts: { a: WorkCounts; b: WorkCounts };
   heap?: { a: number; b: number };
 }
