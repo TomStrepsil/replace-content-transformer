@@ -72,7 +72,7 @@ The [`performance`](../../../.github/workflows/performance.yml) workflow runs `b
 - **Nothing passes unjudged.** A pair on a blocking runtime that couldn't be measured or judged fails, even when accepted, as does a blocking runtime that isn't installed. A failed Bun or Deno setup only leaves that runtime uninstalled.
 - **Accepting a regression.** A maintainer (anyone with write access) runs [`performance-accepted.yml`](../../../.github/workflows/performance-accepted.yml) with a PR's number, from the Actions tab or `gh workflow run performance-accepted.yml -f pr=<number>`, to pass the regressions its gate lists, on any PR, a fork's included; the PR summary should say why. It records a `performance-accepted (#<PR>)` status on the PR's head commit, which that PR's gate reads, and re-runs the gate once the measurement finishes. Acceptance holds only for that commit, and `-f withdraw=true` takes it back.
 
-[`gate.json`](./gate.json) holds the thresholds and is read from the base, so a change to them applies from the next PR. [`.tool-versions`](../../../.tool-versions) pins Bun and Deno, for CI and for asdf or mise. Hosted runners have 4 CPUs, so simulation takes about twice the times above. The simulation image is built on `main` and cached for PRs.
+[`gate.json`](./gate.json) holds the thresholds and is read from the base, so a change to them applies from the next PR. [`.tool-versions`](../../../.tool-versions) pins Bun and Deno, for CI and for asdf or mise. Hosted runners have 4 CPUs, so simulation takes about twice the times above. The simulation image is built on `main` and cached for PRs. A PR that changes it builds it too, whether or not `src/` changes.
 
 A PR retargeted to `main` gets no check until it is pushed to, or closed and reopened.
 

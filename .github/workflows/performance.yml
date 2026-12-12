@@ -176,8 +176,8 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
 
   simulation-image:
-    name: Cache the simulation image for PRs
-    if: github.event_name == 'push'
+    name: Simulation image
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
 

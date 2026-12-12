@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { subjects as headSubjects } from "../subjects/index.ts";
-import { contextHash, dockerCpus } from "../simulation/simulator.ts";
+import { buildImage, contextHash, dockerCpus } from "../simulation/simulator.ts";
 import { harnessHash } from "./harness.ts";
 import { changesThePackage, commitOf, failureOf, firstParentCommits, fullSha, prFinder, releasesOf, shardsOf } from "./commits.ts";
 import { pageOf } from "./page.ts";
@@ -99,6 +99,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /**
  * Records each commit as a point or a marker. A commit that fails is recorded as failed, so only a crash stops the run.
+ * The image is built before any commit, so a failure to build it is a crash, not a failure of each commit.
  * A commit whose PR can't be looked up gets no record, so the next run tries it again, and the run exits non-zero, so a rebuild without it isn't published.
  */
 async function measure(revisions: string[], out: string): Promise<void> {
@@ -106,6 +107,7 @@ async function measure(revisions: string[], out: string): Promise<void> {
   mkdirSync(history, { recursive: true });
   const jobs = values.jobs ? Number(values.jobs) : (dockerCpus() ?? 1);
   const harness = harnessHash(repoRoot);
+  buildImage(repoRoot);
   const subjectIds = (await headSubjects()).subjects.filter(({ suite }) => suite === SUITE).map(({ id }) => id);
   for (const sha of revisions.map((revision) => fullSha(repoRoot, revision))) {
     let pr: number | undefined;
