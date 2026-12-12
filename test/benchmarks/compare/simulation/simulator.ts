@@ -102,8 +102,8 @@ export function buildImage(repoRoot: string): string {
   const context = contextHash(repoRoot);
   if (builtFrom() === context) return context;
   console.error("Building the simulation image, which takes a few minutes the first time…");
-  execFileSync("docker", ["build", "--quiet", "--label", `${CONTEXT_LABEL}=${context}`, "--tag", IMAGE, path.join(repoRoot, IMAGE_DIRECTORY)], {
-    stdio: ["ignore", "ignore", STDERR]
+  execFileSync("docker", ["build", "--label", `${CONTEXT_LABEL}=${context}`, "--tag", IMAGE, path.join(repoRoot, IMAGE_DIRECTORY)], {
+    stdio: ["ignore", STDERR, STDERR]
   });
   return context;
 }
