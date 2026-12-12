@@ -79,5 +79,5 @@ echo
 echo "💡 Tips for interpretation:"
 echo "   - Higher ops/sec (Hz) = better performance"
 echo "   - Compare within categories first"
-echo "   - Runtime differences show platform-specific optimizations"
+echo "   - Runtime differences show platform-specific optimisations"
 echo "   - Baseline tests should be fastest in each runtime"

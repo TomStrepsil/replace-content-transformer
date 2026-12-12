@@ -82,17 +82,17 @@ for (let i = 0; i < haystack.length; i++) {
 - **Conditional branching** on every character (`while` loops, `if` statements)
 - **Array lookups** for the KMP failure table (`kmpTable[j - 1]`)
 
-All of this happens at **JavaScript speed**, which cannot compete with the runtime-optimized string operations used by looped-indexOf.
+All of this happens at **JavaScript speed**, which cannot compete with the runtime-optimised string operations used by looped-indexOf.
 
 **Why single-pass is slower than multiple slices:**
 
 Despite KMP's theoretical advantage (single pass vs multiple attempts), the looped-indexOf approach uses **native string comparison** for each suffix check:
 
 ```typescript
-if (suffix === prefix) // Native runtime comparison (SIMD-optimized)
+if (suffix === prefix) // Native runtime comparison (SIMD-optimised)
 ```
 
-Each equality check delegates to highly-optimized C++ string comparison routines that can process multiple bytes simultaneously (SIMD). Even checking `needle.length - 1` suffixes is faster than iterating character-by-character in JavaScript, because:
+Each equality check delegates to highly-optimised C++ string comparison routines that can process multiple bytes simultaneously (SIMD). Even checking `needle.length - 1` suffixes is faster than iterating character-by-character in JavaScript, because:
 - Native string operations are **orders of magnitude faster** than JS-level character access
 - Progressive slicing creates string views (cheap) that get compared at native speed
 - KMP's single-pass benefit is negated by the cost of JS-level iteration
@@ -103,9 +103,9 @@ Each equality check delegates to highly-optimized C++ string comparison routines
 
 1. **Blind buffering** (this strategy) - Fastest due to zero validation cost and native `indexOf`. Accepts one-chunk delay in emitting tail.
 2. **Looped brute-force** - Nearly as fast, leverages native string operations despite checking every suffix. Emits tail immediately.
-3. **KMP algorithm** - Slowest, despite theoretical efficiency. JS-level iteration can't compete with highly-optimized runtime internals (SIMD, etc.).
+3. **KMP algorithm** - Slowest, despite theoretical efficiency. JS-level iteration can't compete with highly-optimised runtime internals (SIMD, etc.).
 
-**Conclusion:** Runtime optimizations dominate algorithmic cleverness. Native `indexOf` with simple logic outperforms hand-rolled "smart" algorithms implemented in JavaScript.
+**Conclusion:** Runtime optimisations dominate algorithmic cleverness. Native `indexOf` with simple logic outperforms hand-rolled "smart" algorithms implemented in JavaScript.
 
 ## Execution Pattern
 

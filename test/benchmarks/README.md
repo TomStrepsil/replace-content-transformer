@@ -33,7 +33,7 @@ Performance characteristics of different search algorithms (buffered-indexOf, lo
 
 Each harness runs in every scenario, and the human-readable run ends with a summary per comparison in [`algorithm/comparisons.ts`](./algorithm/comparisons.ts): how much faster or slower each harness is than that comparison's baseline, as a geometric mean over the scenarios, with the range. See [Comparisons](./references/README.md#️-comparisons) for what each one holds fixed.
 
-The "setup cost" of each scenario is benchmarked independently, showing the overhead of one-time creation of search strategies. This cost is assumed amortized when consumed, via re-usability to multiple streams. The production strategies are designed to be "stateless", on this basis.
+The "setup cost" of each scenario is benchmarked independently, showing the overhead of one-time creation of search strategies. This cost is assumed amortised when consumed, via re-usability to multiple streams. The production strategies are designed to be "stateless", on this basis.
 
 Other reference algorithms "stateful" such that construction cost is included in each benchmark run against a streaming scenario.
 

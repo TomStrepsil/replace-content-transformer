@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { StringAnchorSearchStrategy } from "./string-anchor/search-strategy.js";
 import { BalancedPairSearchStrategy } from "./balanced-pair/search-strategy.js";
 import { RegexSearchStrategy } from "./regex/search-strategy.js";
@@ -26,6 +28,8 @@ interface StrategyUnderContract {
   };
   surrogateRelease: { create(options: BufferGuardOptions): Strategy; input: string };
   sinkThrows: [label: string, strategy: Strategy, input: string][];
+  heldWhileIdle: [label: string, strategy: Strategy, held: string, match: string][];
+  reportedInFull: [label: string, strategy: Strategy, chunkOf: (length: number) => string][];
 }
 
 const strategiesUnderContract: StrategyUnderContract[] = [
@@ -53,6 +57,18 @@ const strategiesUnderContract: StrategyUnderContract[] = [
         new StringAnchorSearchStrategy(["{{", "}}"], { maxBufferLength: 6 }),
         "a {{b}}{{cdefgh {"
       ]
+    ],
+    heldWhileIdle: [
+      ["with an open candidate", new StringAnchorSearchStrategy(["{{", "}}"]), "{{0123456789ab", "{{x}}"],
+      [
+        "with a partial first anchor",
+        new StringAnchorSearchStrategy(["<esi:include src=", "/>"]),
+        "<esi:include src",
+        "<esi:include src=x/>"
+      ]
+    ],
+    reportedInFull: [
+      ["with a match at the end", new StringAnchorSearchStrategy(["{{", "}}"]), (length) => `${"x".repeat(length)}{{x}}`]
     ]
   },
   {
@@ -79,6 +95,10 @@ const strategiesUnderContract: StrategyUnderContract[] = [
         new BalancedPairSearchStrategy("(", ")", { maxBufferLength: 5 }),
         "a (b)(cdefgh ("
       ]
+    ],
+    heldWhileIdle: [["with an open pair", new BalancedPairSearchStrategy("{{", "}}"), "{{0123456789ab", "{{x}}"]],
+    reportedInFull: [
+      ["with a pair at the end", new BalancedPairSearchStrategy("{{", "}}"), (length) => `${"x".repeat(length)}{{x}}`]
     ]
   },
   {
@@ -106,11 +126,22 @@ const strategiesUnderContract: StrategyUnderContract[] = [
         "a {{b}}{{cdefgh {"
       ],
       ["with no limit reached", new RegexSearchStrategy(/\{\{[^{}]*\}\}/), "a {{b}}{{cdefgh {"]
-    ]
+    ],
+    heldWhileIdle: [["with a pending candidate", new RegexSearchStrategy(/\{\{[^{}]*\}\}/), "{{0123456789ab", "{{x}}"]],
+    reportedInFull: [["with a zero-length match at the end", new RegexSearchStrategy(/a*/), (length) => `${"a".repeat(length)}b`]]
   }
 ];
 
-describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, surrogateRelease, sinkThrows }) => {
+setFlagsFromString("--expose-gc");
+const collectGarbage = runInNewContext("gc") as () => void;
+const forgetLastRegExpSubject = () => /(?:)/.exec("");
+const heapUsedAfterCollecting = () => {
+  forgetLastRegExpSubject();
+  collectGarbage();
+  return process.memoryUsage().heapUsed;
+};
+
+describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, surrogateRelease, sinkThrows, heldWhileIdle, reportedInFull }) => {
   describe("stopping early", () => {
     it.each(stoppingEarly)(
       "leaves whatever it has not reported for flush, at whichever match it stops, and carries on from there, %s",
@@ -141,6 +172,88 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
           expect(output, `throwing at call ${throwAt}`).toBe(input);
           if (!threw) break;
         }
+      }
+    );
+  });
+
+  describe("while the stream is idle", () => {
+    const chunkLength = 8 * 1024 * 1024;
+    const reportingSink = { reportText() {}, reportMatch: () => true };
+    const searchPausingAtEveryMatch = (strategy: Strategy, chunk: string, state: object) => {
+      let paused = true;
+      for (let input = chunk; paused; input = "") {
+        paused = false;
+        strategy.processChunk(input, state, {
+          reportText() {},
+          reportMatch: () => {
+            paused = true;
+            return false;
+          }
+        });
+      }
+    };
+    const heapRetainedByFourStreams = (strategy: Strategy, search: (state: object) => void) => {
+      const heapUsedBefore = heapUsedAfterCollecting();
+      const states = Array.from({ length: 4 }, () => {
+        const state = strategy.createState();
+        search(state);
+        return state;
+      });
+      return { retained: heapUsedAfterCollecting() - heapUsedBefore, states };
+    };
+
+    it.each(heldWhileIdle)(
+      "keeps only what it holds, not the chunk that ended with it, which a slice of the chunk would keep in memory (measured past the last subject a RegExp matched, which V8 keeps for the whole realm until the next match), %s",
+      (_label, strategy, held) => {
+        const { retained, states } = heapRetainedByFourStreams(strategy, (state) =>
+          strategy.processChunk(`${"x".repeat(chunkLength)}${held}`, state, reportingSink)
+        );
+
+        expect(retained).toBeLessThan(chunkLength);
+        for (const state of states) expect(strategy.flush(state)).toBe(held);
+      }
+    );
+
+    it.each(reportedInFull)(
+      "keeps nothing of chunks it has reported in full, however many there have been, %s",
+      (_label, strategy, chunkOf) => {
+        const { retained, states } = heapRetainedByFourStreams(strategy, (state) => {
+          for (let chunk = 0; chunk < 3; chunk++) strategy.processChunk(chunkOf(chunkLength), state, reportingSink);
+        });
+
+        expect(retained).toBeLessThan(chunkLength);
+        for (const state of states) expect(strategy.flush(state)).toBe("");
+      }
+    );
+
+    it.each(heldWhileIdle)(
+      "keeps only what it holds after pausing at every match of a chunk, as an engine does awaiting a replacement, though each pause releases less of the chunk than a copy is worth, %s",
+      (_label, strategy, held, match) => {
+        const chunkWithAMatchEvery1000 = () =>
+          `${`${"x".repeat(1000)}${match}`.repeat(Math.ceil(chunkLength / 1000))}${held}`;
+        const { retained, states } = heapRetainedByFourStreams(strategy, (state) =>
+          searchPausingAtEveryMatch(strategy, chunkWithAMatchEvery1000(), state)
+        );
+
+        expect(retained).toBeLessThan(chunkLength);
+        for (const state of states) expect(strategy.flush(state)).toBe(held);
+      }
+    );
+
+    it.each(heldWhileIdle)(
+      "keeps what it holds, and throws nothing, when it can't copy it away from the chunk, as for a candidate whose JSON would be longer than a string can be, %s",
+      (_label, strategy, held) => {
+        const stringify = vi.spyOn(JSON, "stringify").mockImplementation(() => {
+          throw new RangeError("Invalid string length");
+        });
+        const state = strategy.createState();
+        try {
+          strategy.processChunk(`${"x".repeat(64 * 1024)}${held}`, state, reportingSink);
+        } finally {
+          stringify.mockRestore();
+        }
+
+        expect(strategy.flush(state)).toBe(held);
       }
     );
   });

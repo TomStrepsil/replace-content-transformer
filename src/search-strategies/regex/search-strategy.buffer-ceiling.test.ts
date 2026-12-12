@@ -148,16 +148,6 @@ describe("RegexSearchStrategy", () => {
       expect(reported).toEqual(["a", " "]);
     });
 
-    it("resets its state on flush", () => {
-      const strategy = new RegexSearchStrategy(/\S+/, {
-        maxBufferLength: MAX_BUFFER_LENGTH
-      });
-      const state = strategy.createState();
-      for (const chunk of chunks) processChunkResults(strategy, chunk, state);
-      strategy.flush(state);
-      expect(state).toEqual(strategy.createState());
-    });
-
     const create = (pattern: RegExp) => (options: BufferGuardOptions) =>
       new RegexSearchStrategy(pattern, options);
 

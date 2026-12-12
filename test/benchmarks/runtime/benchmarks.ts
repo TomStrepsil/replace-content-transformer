@@ -70,7 +70,7 @@ group("📦 Multi-Chunk Streaming", () => {
     });
   });
 });
-group("⚡ Scaling & Optimization", () => {
+group("⚡ Scaling & Optimisation", () => {
   benchmarkDefinitions.scaling.forEach((definition: BenchmarkDefinition) => {
     bench(definition.name, () => {
       executeBenchmark(definition);

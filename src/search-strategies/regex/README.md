@@ -254,7 +254,7 @@ Every match found this way is emitted as a real match; whatever never becomes on
 > [!NOTE]
 > This is the strategy's [`settle()`](../types.ts), which reports to the sink as `processChunk` does. Its [`flush()`](../types.ts) returns the buffer as it is, without searching it, which is what an engine uses once `stopReplacingSignal` has aborted.
 >
-> When the sink stops `processChunk` or `settle` at a match, e.g. once `stopReplacingSignal` aborts, whatever was not yet reported is put back in the buffer, for `flush()` to return or for the search to carry on from. `settle` also restores the stream offset, so carrying on reports the same `streamIndices`.
+> When the sink stops `processChunk` or `settle` at a match, e.g. once `stopReplacingSignal` aborts, the buffer stays as it was, reported up to that match, for `flush()` to return the rest or for the search to carry on from, reporting the same `streamIndices`.
 
 ## Partial Match Transformation
 
@@ -293,7 +293,7 @@ type RegexSearchState = {
 };
 ```
 
-These fields are internal to the strategy, and hidden from its published types. `held` is shared with the anchor strategies. It joins each chunk to what it holds, reports text and matches to the engine's sink in order, and after each scan keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws. `evaluatedBufferLength` decides when a long candidate is next re-scanned (see [Unbounded Quantifiers](#️-unbounded-quantifiers)).
+These fields are internal to the strategy, and hidden from its published types. `held` is shared with the anchor strategies. It joins each chunk to what it holds, and reports text and matches to the engine's sink in order. Once a scan finishes, it keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws. It keeps a small tail of a large chunk as a copy, as a slice would keep the whole chunk in memory until the next one arrives. A scan stopped at a match leaves the chunk as it is, for the search to carry on from after that match. `evaluatedBufferLength` decides when a long candidate is next re-scanned (see [Unbounded Quantifiers](#️-unbounded-quantifiers)).
 
 **State transitions:**
 

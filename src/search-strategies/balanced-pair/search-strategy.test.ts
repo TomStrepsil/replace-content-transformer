@@ -300,22 +300,6 @@ describe("BalancedPairSearchStrategy", () => {
       expect(flushed).toBe("((inner)");
     });
 
-    it("resets state after flush so the strategy can be reused", () => {
-      const strategy = new BalancedPairSearchStrategy("(", ")");
-      const state = strategy.createState();
-
-      [...processChunkResults(strategy, "((inner)", state)];
-      strategy.flush(state);
-
-      expect(state).toEqual(strategy.createState());
-
-      const results = processChunkResults(strategy, "(fresh)", state);
-      strategy.flush(state);
-
-      expect(results).toEqual([
-        { isMatch: true, content: "(fresh)", streamIndices: [0, 7] }
-      ]);
-    });
   });
 
   describe("stream offset tracking", () => {
