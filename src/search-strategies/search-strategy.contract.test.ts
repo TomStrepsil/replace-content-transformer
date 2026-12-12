@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { setFlagsFromString } from "node:v8";
+import { setImmediate } from "node:timers/promises";
 import { runInNewContext } from "node:vm";
 import { StringAnchorSearchStrategy } from "./string-anchor/search-strategy.js";
 import { BalancedPairSearchStrategy } from "./balanced-pair/search-strategy.js";
@@ -132,10 +133,15 @@ const strategiesUnderContract: StrategyUnderContract[] = [
   }
 ];
 
-setFlagsFromString("--expose-gc");
-const collectGarbage = runInNewContext("gc") as () => void;
+const exposedGarbageCollector = (): (() => void) => {
+  if (typeof Bun !== "undefined") return () => Bun.gc(true);
+  setFlagsFromString("--expose-gc");
+  return runInNewContext("gc") as () => void;
+};
+const collectGarbage = exposedGarbageCollector();
 const forgetLastRegExpSubject = () => /(?:)/.exec("");
-const heapUsedAfterCollecting = () => {
+const heapUsedOnceIdle = async () => {
+  await setImmediate();
   forgetLastRegExpSubject();
   collectGarbage();
   return process.memoryUsage().heapUsed;
@@ -176,8 +182,9 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
     );
   });
 
-  describe("while the stream is idle", () => {
+  describe("while the stream is idle (over four streams, as JavaScriptCore scans the stack conservatively, so can keep the odd chunk that no stream holds)", () => {
     const chunkLength = 8 * 1024 * 1024;
+    const halfOfFourChunks = 2 * chunkLength;
     const reportingSink = { reportText() {}, reportMatch: () => true };
     const searchPausingAtEveryMatch = (strategy: Strategy, chunk: string, state: object) => {
       let paused = true;
@@ -192,50 +199,50 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
         });
       }
     };
-    const heapRetainedByFourStreams = (strategy: Strategy, search: (state: object) => void) => {
-      const heapUsedBefore = heapUsedAfterCollecting();
+    const heapRetainedByFourStreams = async (strategy: Strategy, search: (state: object) => void) => {
+      const heapUsedBefore = await heapUsedOnceIdle();
       const states = Array.from({ length: 4 }, () => {
         const state = strategy.createState();
         search(state);
         return state;
       });
-      return { retained: heapUsedAfterCollecting() - heapUsedBefore, states };
+      return { retained: (await heapUsedOnceIdle()) - heapUsedBefore, states };
     };
 
     it.each(heldWhileIdle)(
       "keeps only what it holds, not the chunk that ended with it, which a slice of the chunk would keep in memory (measured past the last subject a RegExp matched, which V8 keeps for the whole realm until the next match), %s",
-      (_label, strategy, held) => {
-        const { retained, states } = heapRetainedByFourStreams(strategy, (state) =>
+      async (_label, strategy, held) => {
+        const { retained, states } = await heapRetainedByFourStreams(strategy, (state) =>
           strategy.processChunk(`${"x".repeat(chunkLength)}${held}`, state, reportingSink)
         );
 
-        expect(retained).toBeLessThan(chunkLength);
+        expect(retained).toBeLessThan(halfOfFourChunks);
         for (const state of states) expect(strategy.flush(state)).toBe(held);
       }
     );
 
     it.each(reportedInFull)(
       "keeps nothing of chunks it has reported in full, however many there have been, %s",
-      (_label, strategy, chunkOf) => {
-        const { retained, states } = heapRetainedByFourStreams(strategy, (state) => {
+      async (_label, strategy, chunkOf) => {
+        const { retained, states } = await heapRetainedByFourStreams(strategy, (state) => {
           for (let chunk = 0; chunk < 3; chunk++) strategy.processChunk(chunkOf(chunkLength), state, reportingSink);
         });
 
-        expect(retained).toBeLessThan(chunkLength);
+        expect(retained).toBeLessThan(halfOfFourChunks);
         for (const state of states) expect(strategy.flush(state)).toBe("");
       }
     );
 
     it.each(heldWhileIdle)(
       "keeps only what it holds after pausing at every match of a chunk, as an engine does awaiting a replacement, though each pause releases less of the chunk than a copy is worth, %s",
-      (_label, strategy, held, match) => {
+      async (_label, strategy, held, match) => {
         const chunkWithAMatchEvery1000 = () =>
           `${`${"x".repeat(1000)}${match}`.repeat(Math.ceil(chunkLength / 1000))}${held}`;
-        const { retained, states } = heapRetainedByFourStreams(strategy, (state) =>
+        const { retained, states } = await heapRetainedByFourStreams(strategy, (state) =>
           searchPausingAtEveryMatch(strategy, chunkWithAMatchEvery1000(), state)
         );
 
-        expect(retained).toBeLessThan(chunkLength);
+        expect(retained).toBeLessThan(halfOfFourChunks);
         for (const state of states) expect(strategy.flush(state)).toBe(held);
       }
     );
