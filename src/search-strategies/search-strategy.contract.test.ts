@@ -247,6 +247,43 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
       }
     );
 
+    it.each(
+      heldWhileIdle.flatMap(([label, strategy, held, match]) => [
+        [`${label}, after the match`, strategy, match, held] as const,
+        [`${label}, with one character after the match`, strategy, match, ""] as const
+      ])
+    )(
+      "keeps only what is left to search while paused at a match near the end of a chunk, as an engine is until a slow replacement settles, or for good once cancelled, %s",
+      async (_label, strategy, match, rest) => {
+        const matchedAsExpected: boolean[] = [];
+        const pausingSink = {
+          reportText() {},
+          reportMatch: (content: unknown) => {
+            matchedAsExpected.push(strategy.matchToString(content) === match);
+            return false;
+          }
+        };
+        const { retained, states } = await heapRetainedByFourStreams(strategy, (state) =>
+          strategy.processChunk(`${"x".repeat(chunkLength)}${match}z${rest}`, state, pausingSink)
+        );
+
+        expect(matchedAsExpected).toEqual([true, true, true, true]);
+        expect(retained).toBeLessThan(halfOfFourChunks);
+        for (const state of states) expect(strategy.flush(state)).toBe(`z${rest}`);
+      }
+    );
+
+    it.each(heldWhileIdle)(
+      "reports the same matches and stream indices after pausing near the end of a chunk, where it trims what it has released, as without a pause, %s",
+      (_label, strategy, held, match) => {
+        const chunks = [`${"x".repeat(20_000)}${match}y${match}z${held}`, `${"x".repeat(5_000)}${match}${match}z${held}`];
+        const { results, settledResults } = collectSearchStrategyResults(strategy, chunks);
+
+        expect(results.filter(({ isMatch }) => isMatch).length).toBeGreaterThanOrEqual(2);
+        expect(collectPausedSearchStrategyResults(strategy, chunks)).toEqual([...results, ...settledResults]);
+      }
+    );
+
     it.each(heldWhileIdle)(
       "keeps what it holds, and throws nothing, when it can't copy it away from the chunk, as for a candidate whose JSON would be longer than a string can be, %s",
       (_label, strategy, held) => {

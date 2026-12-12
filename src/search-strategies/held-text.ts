@@ -2,6 +2,7 @@ import type { MatchSink } from "./types.js";
 import joinText from "../join-text.js";
 
 const SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM = 2 * 1024;
+const RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE = 8;
 
 const unsharedCopyOf = (text: string): string => {
   try {
@@ -63,7 +64,17 @@ export default class HeldText<TMatch = string> {
     }
     this.reportedTo = to;
     const offset = this.streamOffset;
-    return sink.reportMatch(match, [offset + from, offset + to]);
+    if (sink.reportMatch(match, [offset + from, offset + to])) return true;
+    if (to >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM) this.trimWhilePaused(to);
+    return false;
+  }
+
+  private trimWhilePaused(released: number): void {
+    const keptLength = this.text.length - released;
+    if (released < keptLength * RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE) return;
+    this.text = unsharedCopyOf(this.text.slice(released));
+    this.streamOffset += released;
+    this.reportedTo = 0;
   }
 
   flush(): string {

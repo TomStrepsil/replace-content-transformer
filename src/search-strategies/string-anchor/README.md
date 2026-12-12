@@ -159,7 +159,7 @@ type StringAnchorSearchState = {
 };
 ```
 
-These fields are internal to the strategy, and hidden from its published types. `held` is shared with the regex strategies. It joins each chunk to what it holds, and reports text and matches to the engine's sink in order. Once a scan finishes, it keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws. It keeps a small tail of a large chunk as a copy, as a slice would keep the whole chunk in memory until the next one arrives. A scan stopped at a match leaves the chunk as it is, for the search to carry on from after that match.
+These fields are internal to the strategy, and hidden from its published types. `held` is shared with the regex strategies. It joins each chunk to what it holds, and reports text and matches to the engine's sink in order. Once a scan finishes, it keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws. It keeps a small tail of a large chunk as a copy, as a slice would keep the whole chunk in memory until the next one arrives. A scan stopped at a match keeps the rest of the chunk for the search to carry on with, in place until little of it is left, and then as a copy too.
 
 **State behaviour:**
 
@@ -168,7 +168,7 @@ These fields are internal to the strategy, and hidden from its published types. 
 - **First needle not found + partial match:** Hold only the partial match suffix
 - **Mid-sequence:** Hold from the first needle onwards until all needles are found, with `matchConsumedLength` marking where the search resumes
 - **Complete match:** Reset `currentNeedleIndex` to 0, and report the match
-- **Stop:** when `sink.reportMatch()` returns `false`, the current chunk stays in `held`, reported up to that match, for `flush` to return the rest or for `processChunk("")` to carry on from `matchConsumedLength`. Engines stop searching a chunk part-way once `stopReplacingSignal` aborts, and emit what is held as one chunk
+- **Stop:** when `sink.reportMatch()` returns `false`, the rest of the current chunk stays in `held`, for `flush` to return or for `processChunk("")` to carry on from `matchConsumedLength`. Engines stop searching a chunk part-way once `stopReplacingSignal` aborts, and emit what is held as one chunk
 - **Flush:** Returns and clears everything held
 
 ### Accepting a match
