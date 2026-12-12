@@ -88,7 +88,7 @@ Process:
 
 ### Smart Partial Matching at Chunk Boundaries
 
-The key optimization over blind buffering happens when no match is found for the first needle:
+The key optimisation over blind buffering happens when no match is found for the first needle:
 
 ```typescript
 // When index === -1 and currentNeedleIndex === 0, report all but the partial match
@@ -154,21 +154,21 @@ type StringAnchorSearchState = {
   held: Readonly<HeldText>;
   /** Index of the current needle being matched in a multi-needle sequence */
   currentNeedleIndex: number;
-  /** Length of the held partial match already consumed by earlier anchors */
+  /** Where in the held text the search resumes: past the anchors already found, or past a match it stopped at */
   matchConsumedLength: number;
 };
 ```
 
-These fields are internal to the strategy, and hidden from its published types. `held` is shared with the regex strategies. It joins each chunk to what it holds, reports text and matches to the engine's sink in order, and after each scan keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws.
+These fields are internal to the strategy, and hidden from its published types. `held` is shared with the regex strategies. It joins each chunk to what it holds, and reports text and matches to the engine's sink in order. Once a scan finishes, it keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws. It keeps a small tail of a large chunk as a copy, as a slice would keep the whole chunk in memory until the next one arrives. A scan stopped at a match keeps the rest of the chunk for the search to carry on with, in place until little of it is left, and then as a copy too.
 
-**State behavior:**
+**State behaviour:**
 
 - **Initial:** `held` is empty, `currentNeedleIndex = 0`, `matchConsumedLength = 0`
 - **First needle not found + no partial:** Report all content, hold nothing
 - **First needle not found + partial match:** Hold only the partial match suffix
-- **Mid-sequence:** Hold from the first needle onwards until all needles are found, with `matchConsumedLength` marking where the next chunk resumes the search
+- **Mid-sequence:** Hold from the first needle onwards until all needles are found, with `matchConsumedLength` marking where the search resumes
 - **Complete match:** Reset `currentNeedleIndex` to 0, and report the match
-- **Stop:** when `sink.reportMatch()` returns `false`, the remainder of the current chunk stays in `held`, for `flush` to return or for `processChunk("")` to carry on from. Engines stop searching a chunk part-way once `stopReplacingSignal` aborts, and emit what is held as one chunk
+- **Stop:** when `sink.reportMatch()` returns `false`, the rest of the current chunk stays in `held`, for `flush` to return or for `processChunk("")` to carry on from `matchConsumedLength`. Engines stop searching a chunk part-way once `stopReplacingSignal` aborts, and emit what is held as one chunk
 - **Flush:** Returns and clears everything held
 
 ### Accepting a match

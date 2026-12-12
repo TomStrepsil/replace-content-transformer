@@ -106,7 +106,7 @@ type BufferedIndexOfAnchoredSearchState = {
 };
 ```
 
-**State behavior:**
+**State behaviour:**
 
 - **Initial:** `buffer = ""`, `currentNeedleIndex = 0`
 - **First needle not found:** Buffer last `needles[0].length - 1` characters (blind buffering)

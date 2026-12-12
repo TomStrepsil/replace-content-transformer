@@ -4,7 +4,7 @@ A single-needle search strategy with **smart buffering** and explicit "cancellat
 
 ## Purpose
 
-This strategy balances performance and memory efficiency by using **brute-force suffix validation** to minimize unnecessary buffering:
+This strategy balances performance and memory efficiency by using **brute-force suffix validation** to minimise unnecessary buffering:
 
 - ✅ **Matches a single needle only** - Takes one string pattern
 - ✅ **Smart buffering** - Only buffers when suffix matches needle prefix
@@ -31,7 +31,7 @@ for (let len = needle.length - 1; len >= 1; len--) {
   const suffix = haystack.slice(-len);
   const prefix = needle.slice(0, len);
   if (suffix === prefix) {
-    // Native string equality (SIMD-optimized)
+    // Native string equality (SIMD-optimised)
     buffer = suffix;
     break;
   }
@@ -44,7 +44,7 @@ for (let len = needle.length - 1; len >= 1; len--) {
 
 Despite checking every possible suffix, this approach outperforms the algorithmically-superior KMP algorithm because:
 
-- Each equality check (`suffix === prefix`) delegates to **highly-optimized C++ string comparison** with SIMD
+- Each equality check (`suffix === prefix`) delegates to **highly-optimised C++ string comparison** with SIMD
 - Progressive slicing creates string views (cheap operations)
 - Native operations are orders of magnitude faster than JS-level character iteration
 - The overhead of the loop is negligible compared to the speed of native comparisons

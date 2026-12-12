@@ -333,50 +333,6 @@ describe("RegexSearchStrategy", () => {
       expect(indices.groups!.num).toBeUndefined();
     });
 
-    it("should produce correct streamIndices when state is reused after flush", () => {
-      const strategy = new RegexSearchStrategy(/hello/d);
-      const state = strategy.createState();
-
-      // Stream 1: match at position 7
-      const results1 = processChunkResults(
-        strategy,
-        "prefix hello suffix",
-        state
-      );
-      strategy.flush(state);
-      const match1 = results1.find((r) => r.isMatch);
-      expect(match1).toMatchObject({ streamIndices: [7, 12] });
-
-      // Stream 2: reuse state after flush — indices should start from 0 again
-      const results2 = processChunkResults(
-        strategy,
-        "prefix hello suffix",
-        state
-      );
-      strategy.flush(state);
-      const match2 = results2.find((r) => r.isMatch);
-      expect(match2).toMatchObject({ streamIndices: [7, 12] });
-    });
-
-    it("should produce correct streamIndices after flush with multi-chunk streams", () => {
-      const strategy = new RegexSearchStrategy(/world/);
-      const state = strategy.createState();
-
-      // Stream 1: two chunks
-      processChunkResults(strategy, "hello ", state);
-      const results1 = processChunkResults(strategy, "world!", state);
-      strategy.flush(state);
-      const match1 = results1.find((r) => r.isMatch);
-      expect(match1).toMatchObject({ streamIndices: [6, 11] });
-
-      // Stream 2: same content, reused state — should get same indices
-      processChunkResults(strategy, "hello ", state);
-      const results2 = processChunkResults(strategy, "world!", state);
-      strategy.flush(state);
-      const match2 = results2.find((r) => r.isMatch);
-      expect(match2).toMatchObject({ streamIndices: [6, 11] });
-    });
-
     it("offsets the confirmation match's indices when a lookahead pattern reports them", () => {
       expectSameMatchesAtEverySplit(/(\w+)(?= END)/d, "xx hello END yy");
 

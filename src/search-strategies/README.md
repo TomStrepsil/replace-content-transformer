@@ -11,7 +11,7 @@ These strategies have been chosen from an array of alternatives (see [benchmarki
 Single or Multiple-token sequential matching using smart buffering (only when the tail of a chunk might be the prefix of a match). Uses native `indexOf` for fast exact string matching. Ideal for matching patterns like `{replace me}`, `[START]...[END]` or more complex multi-delimiter sequences.
 
 - **Algorithm**: Selective buffering with sequential token matching
-- **Performance**: O(n+m), very fast due to native `indexOf` optimizations
+- **Performance**: O(n+m), very fast due to native `indexOf` optimisations
 - **Use Case**: Single or Sequential multi-delimiter patterns in streaming content
 - **Exported As**: `StringAnchorSearchStrategy`
 
@@ -41,4 +41,4 @@ Every strategy holds back no more than `maxBufferLength` code units (65,536 by d
 
 ## 📊 Benchmark Strategies
 
-Additional search strategy implementations exist for performance comparison and algorithmic research. These are **not part of the public API** but are maintained as [reference implementations](../../test/benchmarks/references/README.md) alongside the benchmarks, for optimization insights and algorithm comparison.
+Additional search strategy implementations exist for performance comparison and algorithmic research. These are **not part of the public API** but are maintained as [reference implementations](../../test/benchmarks/references/README.md) alongside the benchmarks, for optimisation insights and algorithm comparison.

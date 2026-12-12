@@ -151,28 +151,26 @@ export class LeanRegexSearchStrategy
   }
 
   flush(state: RegexSearchState): string {
-    state.evaluatedBufferLength = 0;
     return state.held.flush();
   }
 
   settle(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): undefined {
-    state.evaluatedBufferLength = 0;
     state.held.scan("", sink, this.settleScan, this, state);
-    if (!state.held.text) this.flush(state);
   }
 
-  private settleScan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): void {
+  private settleScan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): boolean {
     const { held } = state;
     const { text } = held;
     while (held.reportedTo < text.length) {
       const finalMatch = this.completeMatchRegex.exec(text.substring(held.reportedTo));
       if (finalMatch === null) break;
-      if (!this.reportSettledMatch(finalMatch, held, sink)) return;
+      if (!this.reportSettledMatch(finalMatch, held, sink)) return true;
     }
     held.reportText(sink, text.length);
+    return false;
   }
 
-  private scan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): void {
+  private scan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): boolean {
     const { held } = state;
     const { text } = held;
     const length = text.length;
@@ -191,11 +189,12 @@ export class LeanRegexSearchStrategy
         held.reportText(sink, overLong ? this.guard.release(text, start) : start);
         if (overLong || windowEnd < length) continue;
         state.evaluatedBufferLength = length - held.reportedTo;
-        return;
+        return false;
       }
 
-      if (!this.reportSettledMatch(settledMatch, held, sink)) return;
+      if (!this.reportSettledMatch(settledMatch, held, sink)) return true;
     }
+    return false;
   }
 
   private reportSettledMatch(

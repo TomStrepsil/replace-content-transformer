@@ -13,7 +13,7 @@ export type StringAnchorSearchState = {
   held: Readonly<HeldText>;
   /** Index of the current needle being matched in a multi-needle sequence @internal */
   currentNeedleIndex: number;
-  /** Length of the held partial match already consumed by earlier anchors @internal */
+  /** Where in the held text the search resumes: past the anchors already found, or past a match it stopped at @internal */
   matchConsumedLength: number;
 };
 
@@ -76,8 +76,6 @@ export class StringAnchorSearchStrategy
   }
 
   flush(state: StringAnchorSearchState): string {
-    state.currentNeedleIndex = 0;
-    state.matchConsumedLength = 0;
     return state.held.flush();
   }
 
@@ -96,7 +94,7 @@ export class StringAnchorSearchStrategy
     return !accept(state, held.streamIndex(matchStart), held.text.slice(searchedFrom, to));
   }
 
-  private scan(state: StringAnchorSearchState, sink: MatchSink): void {
+  private scan(state: StringAnchorSearchState, sink: MatchSink): boolean {
     const { held } = state;
     const { text } = held;
     const length = text.length;
@@ -110,7 +108,7 @@ export class StringAnchorSearchStrategy
         index = text.indexOf(currentNeedle, position);
         if (index === -1) {
           held.reportText(sink, length - partialMatchLength(text, currentNeedle, length - position));
-          return;
+          return false;
         }
         held.reportText(sink, index);
         reported = index;
@@ -121,7 +119,7 @@ export class StringAnchorSearchStrategy
         if (index === -1) {
           if (length < limit) {
             state.matchConsumedLength = position - reported;
-            return;
+            return false;
           }
           state.currentNeedleIndex = 0;
           position = this.guard.release(text, reported);
@@ -141,7 +139,10 @@ export class StringAnchorSearchStrategy
       }
       const from = reported;
       reported = position;
-      if (!held.reportMatch(sink, text.slice(from, position), from, position)) return;
+      if (!held.reportMatch(sink, text.slice(from, position), from, position)) {
+        state.matchConsumedLength = held.reportedTo;
+        return true;
+      }
     }
   }
 }
