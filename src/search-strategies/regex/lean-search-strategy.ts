@@ -164,7 +164,7 @@ export class LeanRegexSearchStrategy
     while (held.reportedTo < text.length) {
       const finalMatch = this.completeMatchRegex.exec(text.substring(held.reportedTo));
       if (finalMatch === null) break;
-      if (!this.reportSettledMatch(finalMatch, held, sink)) return true;
+      if (!this.reportSettledMatch(finalMatch, held, sink)) return held.reportedTo < text.length;
     }
     held.reportText(sink, text.length);
     return false;

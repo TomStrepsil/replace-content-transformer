@@ -140,6 +140,7 @@ export class StringAnchorSearchStrategy
       const from = reported;
       reported = position;
       if (!held.reportMatch(sink, text.slice(from, position), from, position)) {
+        if (position === length) return false;
         state.matchConsumedLength = held.reportedTo;
         return true;
       }

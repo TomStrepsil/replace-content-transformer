@@ -128,7 +128,7 @@ const strategiesUnderContract: StrategyUnderContract[] = [
       ],
       ["with no limit reached", new RegexSearchStrategy(/\{\{[^{}]*\}\}/), "a {{b}}{{cdefgh {"]
     ],
-    heldWhileIdle: [["with a pending candidate", new RegexSearchStrategy(/\{\{[^{}]*\}\}/), "{{0123456789ab", "{{x}}"]],
+    heldWhileIdle: [["with a pending candidate", new RegexSearchStrategy(/\{\{[^{}]*\}\}/), "{{0123456789ab", "{{0123456789ab}}"]],
     reportedInFull: [["with a zero-length match at the end", new RegexSearchStrategy(/a*/), (length) => `${"a".repeat(length)}b`]]
   }
 ];
@@ -270,6 +270,29 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
         expect(matchedAsExpected).toEqual([true, true, true, true]);
         expect(retained).toBeLessThan(halfOfFourChunks);
         for (const state of states) expect(strategy.flush(state)).toBe(`z${rest}`);
+      }
+    );
+
+    it.each(heldWhileIdle)(
+      "keeps nothing while paused at a match with nothing after it, as an engine is until a slow replacement settles, however small the chunk, which can be a slice of a longer string, %s",
+      async (_label, strategy, _held, match) => {
+        let pauses = 0;
+        const pausingSink = {
+          reportText() {},
+          reportMatch: () => {
+            pauses++;
+            return false;
+          }
+        };
+        const { retained, states } = await heapRetainedByFourStreams(strategy, (state) => {
+          const pausesBefore = pauses;
+          strategy.processChunk(`${"x".repeat(chunkLength)}${match}`.slice(-1024), state, pausingSink);
+          if (pauses === pausesBefore) strategy.settle?.(state, pausingSink);
+        });
+
+        expect(pauses).toBe(4);
+        expect(retained).toBeLessThan(halfOfFourChunks);
+        for (const state of states) expect(strategy.flush(state)).toBe("");
       }
     );
 

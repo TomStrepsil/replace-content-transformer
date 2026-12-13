@@ -25,11 +25,11 @@ export default class HeldText<TMatch = string> {
     state: TState
   ): void {
     this.text = joinText(this.text, chunk);
-    let stoppedAtMatch = false;
+    let stoppedShort = false;
     try {
-      stoppedAtMatch = scanner.call(owner, state, sink);
+      stoppedShort = scanner.call(owner, state, sink);
     } finally {
-      if (!stoppedAtMatch) {
+      if (!stoppedShort) {
         const released = this.reportedTo;
         const kept = this.text.slice(released);
         this.streamOffset += released;
@@ -80,6 +80,7 @@ export default class HeldText<TMatch = string> {
   flush(): string {
     const held = this.text.slice(this.reportedTo);
     this.text = "";
+    this.reportedTo = 0;
     return held;
   }
 }
