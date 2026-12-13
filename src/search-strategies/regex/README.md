@@ -293,7 +293,7 @@ type RegexSearchState = {
 };
 ```
 
-These fields are internal to the strategy, and hidden from its published types. `held` is shared with the anchor strategies. It joins each chunk to what it holds, and reports text and matches to the engine's sink in order. Once a scan finishes, it keeps exactly what is unreported, with its stream offset, even if the scan or a sink call throws. It keeps a small tail of a large chunk as a copy, as a slice would keep the whole chunk in memory until the next one arrives. A scan stopped at a match keeps the rest of the chunk for the search to carry on with, in place until little of it is left, and then as a copy too. `evaluatedBufferLength` decides when a long candidate is next re-scanned (see [Unbounded Quantifiers](#️-unbounded-quantifiers)).
+These fields are internal to the strategy, and hidden from its published types. `held` is described in [Held content](../README.md#-held-content). `evaluatedBufferLength` decides when a long candidate is next re-scanned (see [Unbounded Quantifiers](#️-unbounded-quantifiers)).
 
 **State transitions:**
 

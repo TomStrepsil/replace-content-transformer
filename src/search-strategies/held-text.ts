@@ -5,6 +5,7 @@ const SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM = 2 * 1024;
 const RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE = 8;
 
 const unsharedCopyOf = (text: string): string => {
+  if (text === "") return text;
   try {
     return JSON.parse(JSON.stringify(text)) as string;
   } catch {
@@ -16,27 +17,27 @@ export default class HeldText<TMatch = string> {
   text = "";
   reportedTo = 0;
   streamOffset = 0;
+  private pausedInPlace = false;
 
   scan<TOwner, TState>(
     chunk: string,
     sink: MatchSink<TMatch>,
-    scanner: (this: TOwner, state: TState, sink: MatchSink<TMatch>) => boolean,
+    scanner: (this: TOwner, state: TState, sink: MatchSink<TMatch>) => void,
     owner: TOwner,
     state: TState
   ): void {
     this.text = joinText(this.text, chunk);
-    let stoppedShort = false;
+    this.pausedInPlace = false;
     try {
-      stoppedShort = scanner.call(owner, state, sink);
+      scanner.call(owner, state, sink);
     } finally {
-      if (!stoppedShort) {
+      if (!this.pausedInPlace) {
         const released = this.reportedTo;
         const kept = this.text.slice(released);
+        const worthCopying = released >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM && released > kept.length;
+        this.text = worthCopying ? unsharedCopyOf(kept) : kept;
         this.streamOffset += released;
         this.reportedTo = 0;
-        const keepsReleasedAlive =
-          released >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM && released > kept.length && kept !== "";
-        this.text = keepsReleasedAlive ? unsharedCopyOf(kept) : kept;
       }
     }
   }
@@ -65,16 +66,11 @@ export default class HeldText<TMatch = string> {
     this.reportedTo = to;
     const offset = this.streamOffset;
     if (sink.reportMatch(match, [offset + from, offset + to])) return true;
-    if (to >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM) this.trimWhilePaused(to);
+    const unsearched = this.text.length - to;
+    const worthTrimming =
+      to >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM && to >= unsearched * RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE;
+    this.pausedInPlace = unsearched > 0 && !worthTrimming;
     return false;
-  }
-
-  private trimWhilePaused(released: number): void {
-    const keptLength = this.text.length - released;
-    if (released < keptLength * RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE) return;
-    this.text = unsharedCopyOf(this.text.slice(released));
-    this.streamOffset += released;
-    this.reportedTo = 0;
   }
 
   flush(): string {

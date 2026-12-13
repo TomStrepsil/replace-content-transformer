@@ -111,9 +111,8 @@ These fields are internal to the strategy, and hidden from its published types.
 | Opening found, inner opens exist | `> 0`                 | Reject: search for the next closing        |
 | Subsequent close balances depth  | decrements towards `0` | Continue, or report when reaching `0`      |
 | Pair passes `maxBufferLength`    | restarts at the next pair | Pass through as non-match              |
-| Flush mid-match                  | unchanged             | Return the anchor strategy's held content  |
 
-**Flush behaviour:** if a stream ends while a pair is open (e.g. `((inner)` with no outer `)`), `flush` returns what the anchor strategy holds, the pair from its opening. The stream is then over, so `nestingLevel` is left as it is.
+**Flush behaviour:** if a stream ends while a pair is open (e.g. `((inner)` with no outer `)`), `flush` returns what the anchor strategy holds, the pair from its opening.
 
 **Stopping early:**
 

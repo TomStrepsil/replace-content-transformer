@@ -10,7 +10,6 @@ abstract class StringBufferStrategyBase<TMatch = string> {
   flush(state: StringBufferState): string {
     const flushed = state.buffer;
     state.buffer = "";
-    state.streamOffset = 0;
     return flushed;
   }
   matchToString(match: TMatch): string {

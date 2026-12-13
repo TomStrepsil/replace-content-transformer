@@ -39,6 +39,13 @@ Matches opening/closing delimiters where nesting is meaningful: the match only c
 
 Every strategy holds back no more than `maxBufferLength` code units (65,536 by default) awaiting a decision. See [Buffer limit](../../docs/search-strategies.md#buffer-limit), including [what `onGuardExceeded` can do](../../docs/search-strategies.md#what-onguardexceeded-can-do).
 
+## 🧺 Held Content
+
+Every strategy's state holds the content received but not yet reported in a `HeldText`, which joins each chunk to what it holds, and reports text and matches to the engine's sink in order:
+
+- **When a scan finishes**, or it or a sink call throws, it keeps exactly what is unreported, with its stream offset. A small tail of a large chunk is kept as a copy, as a slice would keep the whole chunk in memory until the next one arrives.
+- **When a scan stops at a match**, it keeps the whole text and how much of that is reported, for the search to carry on from there without slicing the rest at every match. Once little or nothing is left to search, it keeps only that, as if the scan had finished.
+
 ## 📊 Benchmark Strategies
 
 Additional search strategy implementations exist for performance comparison and algorithmic research. These are **not part of the public API** but are maintained as [reference implementations](../../test/benchmarks/references/README.md) alongside the benchmarks, for optimisation insights and algorithm comparison.

@@ -13,7 +13,7 @@ export type StringAnchorSearchState = {
   held: Readonly<HeldText>;
   /** Index of the current needle being matched in a multi-needle sequence @internal */
   currentNeedleIndex: number;
-  /** Where in the held text the search resumes: past the anchors already found, or past a match it stopped at @internal */
+  /** Length of the held partial match already consumed by earlier anchors @internal */
   matchConsumedLength: number;
 };
 
@@ -94,12 +94,12 @@ export class StringAnchorSearchStrategy
     return !accept(state, held.streamIndex(matchStart), held.text.slice(searchedFrom, to));
   }
 
-  private scan(state: StringAnchorSearchState, sink: MatchSink): boolean {
+  private scan(state: StringAnchorSearchState, sink: MatchSink): void {
     const { held } = state;
     const { text } = held;
     const length = text.length;
     let reported = 0;
-    let position = state.matchConsumedLength;
+    let position = held.reportedTo + state.matchConsumedLength;
     state.matchConsumedLength = 0;
     for (;;) {
       const currentNeedle = this.needles[state.currentNeedleIndex];
@@ -108,7 +108,7 @@ export class StringAnchorSearchStrategy
         index = text.indexOf(currentNeedle, position);
         if (index === -1) {
           held.reportText(sink, length - partialMatchLength(text, currentNeedle, length - position));
-          return false;
+          return;
         }
         held.reportText(sink, index);
         reported = index;
@@ -119,7 +119,7 @@ export class StringAnchorSearchStrategy
         if (index === -1) {
           if (length < limit) {
             state.matchConsumedLength = position - reported;
-            return false;
+            return;
           }
           state.currentNeedleIndex = 0;
           position = this.guard.release(text, reported);
@@ -139,11 +139,7 @@ export class StringAnchorSearchStrategy
       }
       const from = reported;
       reported = position;
-      if (!held.reportMatch(sink, text.slice(from, position), from, position)) {
-        if (position === length) return false;
-        state.matchConsumedLength = held.reportedTo;
-        return true;
-      }
+      if (!held.reportMatch(sink, text.slice(from, position), from, position)) return;
     }
   }
 }

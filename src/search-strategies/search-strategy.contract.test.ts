@@ -139,6 +139,7 @@ const exposedGarbageCollector = (): (() => void) => {
   return runInNewContext("gc") as () => void;
 };
 const collectGarbage = exposedGarbageCollector();
+/** V8 keeps the last subject a RegExp matched, for the whole realm, until the next match. */
 const forgetLastRegExpSubject = () => /(?:)/.exec("");
 const heapUsedOnceIdle = async () => {
   await setImmediate();
@@ -182,22 +183,23 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
     );
   });
 
-  describe("while the stream is idle (over four streams, as JavaScriptCore scans the stack conservatively, so can keep the odd chunk that no stream holds)", () => {
+  describe("while the stream is idle", () => {
     const chunkLength = 8 * 1024 * 1024;
+    /** Measured over four streams, as JavaScriptCore scans the stack conservatively, so can keep the odd chunk that no stream holds. */
     const halfOfFourChunks = 2 * chunkLength;
     const reportingSink = { reportText() {}, reportMatch: () => true };
-    const searchPausingAtEveryMatch = (strategy: Strategy, chunk: string, state: object) => {
-      let paused = true;
-      for (let input = chunk; paused; input = "") {
-        paused = false;
-        strategy.processChunk(input, state, {
-          reportText() {},
-          reportMatch: () => {
-            paused = true;
-            return false;
-          }
-        });
+    const pausingSink = () => ({
+      pauses: 0,
+      reportText() {},
+      reportMatch() {
+        this.pauses++;
+        return false;
       }
+    });
+    const searchPausingAtEveryMatch = (strategy: Strategy, chunk: string, state: object) => {
+      const sink = pausingSink();
+      strategy.processChunk(chunk, state, sink);
+      for (let resumed = 0; resumed < sink.pauses; resumed++) strategy.processChunk("", state, sink);
     };
     const heapRetainedByFourStreams = async (strategy: Strategy, search: (state: object) => void) => {
       const heapUsedBefore = await heapUsedOnceIdle();
@@ -210,7 +212,7 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
     };
 
     it.each(heldWhileIdle)(
-      "keeps only what it holds, not the chunk that ended with it, which a slice of the chunk would keep in memory (measured past the last subject a RegExp matched, which V8 keeps for the whole realm until the next match), %s",
+      "keeps only what it holds, not the chunk that ended with it, %s",
       async (_label, strategy, held) => {
         const { retained, states } = await heapRetainedByFourStreams(strategy, (state) =>
           strategy.processChunk(`${"x".repeat(chunkLength)}${held}`, state, reportingSink)
@@ -234,7 +236,7 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
     );
 
     it.each(heldWhileIdle)(
-      "keeps only what it holds after pausing at every match of a chunk, as an engine does awaiting a replacement, though each pause releases less of the chunk than a copy is worth, %s",
+      "keeps only what it holds after pausing at every match of a chunk, %s",
       async (_label, strategy, held, match) => {
         const chunkWithAMatchEvery1000 = () =>
           `${`${"x".repeat(1000)}${match}`.repeat(Math.ceil(chunkLength / 1000))}${held}`;
@@ -253,51 +255,36 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
         [`${label}, with one character after the match`, strategy, match, ""] as const
       ])
     )(
-      "keeps only what is left to search while paused at a match near the end of a chunk, as an engine is until a slow replacement settles, or for good once cancelled, %s",
+      "keeps only what is left to search while paused at a match near the end of a chunk, %s",
       async (_label, strategy, match, rest) => {
-        const matchedAsExpected: boolean[] = [];
-        const pausingSink = {
-          reportText() {},
-          reportMatch: (content: unknown) => {
-            matchedAsExpected.push(strategy.matchToString(content) === match);
-            return false;
-          }
-        };
+        const sink = pausingSink();
         const { retained, states } = await heapRetainedByFourStreams(strategy, (state) =>
-          strategy.processChunk(`${"x".repeat(chunkLength)}${match}z${rest}`, state, pausingSink)
+          strategy.processChunk(`${"x".repeat(chunkLength)}${match}z${rest}`, state, sink)
         );
 
-        expect(matchedAsExpected).toEqual([true, true, true, true]);
+        expect(sink.pauses).toBe(4);
         expect(retained).toBeLessThan(halfOfFourChunks);
         for (const state of states) expect(strategy.flush(state)).toBe(`z${rest}`);
       }
     );
 
     it.each(heldWhileIdle)(
-      "keeps nothing while paused at a match with nothing after it, as an engine is until a slow replacement settles, however small the chunk, which can be a slice of a longer string, %s",
+      "keeps nothing while paused at a match that ends a chunk sliced from a longer string, however small the chunk, %s",
       async (_label, strategy, _held, match) => {
-        let pauses = 0;
-        const pausingSink = {
-          reportText() {},
-          reportMatch: () => {
-            pauses++;
-            return false;
-          }
-        };
         const { retained, states } = await heapRetainedByFourStreams(strategy, (state) => {
-          const pausesBefore = pauses;
-          strategy.processChunk(`${"x".repeat(chunkLength)}${match}`.slice(-1024), state, pausingSink);
-          if (pauses === pausesBefore) strategy.settle?.(state, pausingSink);
+          const sink = pausingSink();
+          strategy.processChunk(`${"x".repeat(chunkLength)}${match}`.slice(-1024), state, sink);
+          if (sink.pauses === 0) strategy.settle?.(state, sink);
+          expect(sink.pauses).toBe(1);
         });
 
-        expect(pauses).toBe(4);
         expect(retained).toBeLessThan(halfOfFourChunks);
         for (const state of states) expect(strategy.flush(state)).toBe("");
       }
     );
 
     it.each(heldWhileIdle)(
-      "reports the same matches and stream indices after pausing near the end of a chunk, where it trims what it has released, as without a pause, %s",
+      "reports the same matches and stream indices after pausing near the end of a chunk as without a pause, %s",
       (_label, strategy, held, match) => {
         const chunks = [`${"x".repeat(20_000)}${match}y${match}z${held}`, `${"x".repeat(5_000)}${match}${match}z${held}`];
         const { results, settledResults } = collectSearchStrategyResults(strategy, chunks);
@@ -308,8 +295,9 @@ describe.each(strategiesUnderContract)("$strategy", ({ stoppingEarly, guarded, s
     );
 
     it.each(heldWhileIdle)(
-      "keeps what it holds, and throws nothing, when it can't copy it away from the chunk, as for a candidate whose JSON would be longer than a string can be, %s",
+      "keeps what it holds, and throws nothing, when it can't copy it away from the chunk, %s",
       (_label, strategy, held) => {
+        // As for a candidate whose JSON would be longer than a string can be.
         const stringify = vi.spyOn(JSON, "stringify").mockImplementation(() => {
           throw new RangeError("Invalid string length");
         });
