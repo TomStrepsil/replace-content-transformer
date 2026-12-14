@@ -87,9 +87,9 @@ export class SlotPermit {
   }
 
   swapSlot(acquired: () => void): void {
-    const previous = this.#takeSlot();
+    const previous = this.#takeSlot()!;
     this.#acquired = acquired;
-    previous?.();
+    previous();
   }
 
   handOffTo(allocator: SlotAllocator): void {

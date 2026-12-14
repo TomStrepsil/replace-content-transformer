@@ -214,6 +214,76 @@ describe("LookaheadTransformEngine", () => {
       expect(called).toEqual(["n", "d", "a", "b"]);
     });
 
+    it("rejects with what a strategy rejects a nested match's request with", async () => {
+      const refused = new Error("refused");
+      let requests = 0;
+      const { engine } = engineReplacing(
+        { n: () => nested(asyncIterable("{{a}}{{b}}")) },
+        { acquire: () => (++requests === 3 ? Promise.reject(refused) : Promise.resolve(() => {})) }
+      );
+
+      await expect(runEngine(engine, collectEngineSink().sink, ["{{n}}"])).rejects.toBe(refused);
+    });
+
+    it("carries on past a rejected request of a match that had started in the kept slot, and makes a new one for the next", async () => {
+      const refusal = Promise.withResolvers<() => void>();
+      const moreContent = Promise.withResolvers<void>();
+      let requests = 0;
+      const { sink, chunks } = collectEngineSink();
+      const { engine } = engineReplacing(
+        {
+          n: () =>
+            nested(
+              (async function* () {
+                yield "{{a}}";
+                await moreContent.promise;
+                yield "{{b}}";
+              })()
+            )
+        },
+        { acquire: () => (++requests === 2 ? refusal.promise : Promise.resolve(() => {})) }
+      );
+      engine.start(sink);
+      await engine.write("{{n}}");
+      await setImmediate();
+      expect(chunks.join("")).toBe("a!");
+
+      refusal.reject(new Error("refused"));
+      await setImmediate();
+      moreContent.resolve();
+      await engine.end();
+
+      expect(chunks.join("")).toBe("a!b!");
+      expect(requests).toBe(3);
+    });
+
+    it("waits for the slot of a match outside nested content that a strategy grants after a later nested() match's", async () => {
+      const gate = Promise.withResolvers<void>();
+      const lateGrant = Promise.withResolvers<() => void>();
+      let requests = 0;
+      const { sink, chunks } = collectEngineSink();
+      const { engine, called } = engineReplacing(
+        {
+          a: async function* () {
+            await gate.promise;
+            yield "a";
+          },
+          n: () => nested(asyncIterable("x"))
+        },
+        { acquire: () => (++requests === 2 ? lateGrant.promise : Promise.resolve(() => {})) }
+      );
+      engine.start(sink);
+      await engine.write("{{a}}{{b}}{{n}}");
+      gate.resolve();
+      await setImmediate();
+      expect(called).toEqual(["a", "n"]);
+
+      lateGrant.resolve(() => {});
+      await engine.end();
+
+      expect(chunks.join("")).toBe("ab!x");
+    });
+
     it("releases the kept slot once the last nested() replacement has been emitted", async () => {
       const slots = heldSlotCounter(1);
       const { sink, chunks } = collectEngineSink();
