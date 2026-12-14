@@ -597,6 +597,7 @@ export class LookaheadTransformEngine<TState, TMatch>
     parent: EngineSlotNode,
     permit: SlotPermit
   ): AsyncGenerator<string | Utf8Bytes> {
+    const { getOriginalContent } = parent;
     const buffer: (string | Utf8Bytes)[] = [];
     let failure: { error: unknown } | undefined;
     let childDone = false;
@@ -658,7 +659,7 @@ export class LookaheadTransformEngine<TState, TMatch>
           }
         } catch (err) {
           if (!this.#stoppedBy(err)) throw err;
-          original = parent.getOriginalContent!();
+          original = getOriginalContent!();
         } finally {
           permit.finish();
         }

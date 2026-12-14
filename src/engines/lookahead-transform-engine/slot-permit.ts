@@ -5,6 +5,7 @@ import type { SlotAllocator, SlotRequest } from "./slot-allocator.ts";
 import type { IterableSlotNode, TextSlotNode } from "./slot-tree/types.ts";
 
 export interface EngineSlotNode extends IterableSlotNode {
+  getOriginalContent: (() => string) | undefined;
   permit: SlotPermit | undefined;
   request: SlotRequest | undefined;
   replacement: AsyncIterable<string | Utf8Bytes> | Nested<string | Utf8Bytes> | undefined;

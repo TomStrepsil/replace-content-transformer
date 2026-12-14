@@ -6,6 +6,8 @@ import { PriorityQueueStrategy } from "./concurrency-strategy/priority-queue-str
 import { SemaphoreStrategy } from "./concurrency-strategy/semaphore-strategy.ts";
 import { breadthFirst, streamOrder } from "./concurrency-strategy/node-comparators.ts";
 import { nested, type Nested } from "./nested.ts";
+import { RegexSearchStrategy } from "../../search-strategies/regex/search-strategy.ts";
+import { collectGarbage } from "../../../test/garbage-collector.ts";
 import { asyncIterable, collectEngineSink } from "../../../test/utilities.ts";
 import {
   braceStrategy,
@@ -34,6 +36,11 @@ function engineReplacing(
     abandonPendingSignal
   });
   return { engine, called };
+}
+
+async function* stalledAfter(item: string): AsyncGenerator<string> {
+  yield item;
+  await never<void>();
 }
 
 function pendingRequestCounter(concurrency: number) {
@@ -149,6 +156,40 @@ describe("LookaheadTransformEngine", () => {
       expect(await mostRequestedAtOnce(400)).toBe(await mostRequestedAtOnce(100));
     });
 
+    it("keeps nothing of a finished match while a later one could still use its request", async () => {
+      const streams = 8;
+      const keptAliveByJavaScriptCoresConservativeStackScan = 2;
+      const finished: WeakRef<object>[] = [];
+      const engines = Array.from(
+        { length: streams },
+        () =>
+          new LookaheadTransformEngine({
+            searchStrategy: new RegexSearchStrategy(/\{\{(\w)\}\}/),
+            concurrencyStrategy: new PriorityQueueStrategy(1),
+            replacement: async (match) => {
+              if (match[1] === "n") return nested(stalledAfter("{{a}}."));
+              const replacement = asyncIterable("a!");
+              finished.push(new WeakRef(match), new WeakRef(replacement));
+              return replacement;
+            }
+          })
+      );
+      for (const engine of engines) {
+        const { sink, chunks } = collectEngineSink();
+        engine.start(sink);
+        await engine.write("{{n}}.");
+        await setImmediate();
+        expect(chunks.join("")).toBe("a!.");
+      }
+
+      collectGarbage();
+
+      const alive = finished.filter((reference) => reference.deref() !== undefined);
+      expect(finished).toHaveLength(2 * streams);
+      expect(alive.length).toBeLessThanOrEqual(keptAliveByJavaScriptCoresConservativeStackScan);
+      for (const engine of engines) engine.cancel();
+    });
+
     it("starts matches after nested content in stream order, once ones inside it have started in the kept slot", async () => {
       const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
       const { sink, chunks } = collectEngineSink();
@@ -223,6 +264,37 @@ describe("LookaheadTransformEngine", () => {
       );
 
       await expect(runEngine(engine, collectEngineSink().sink, ["{{n}}"])).rejects.toBe(refused);
+    });
+
+    it.each([
+      ["rejects", () => Promise.reject(new Error("refused"))],
+      [
+        "throws at",
+        () => {
+          throw new Error("refused");
+        }
+      ]
+    ])("never calls the replacement of a nested match whose request a strategy %s", async (_, refuse) => {
+      const gate = Promise.withResolvers<void>();
+      let requests = 0;
+      const { engine, called } = engineReplacing(
+        {
+          n: () => nested(asyncIterable("{{a}}{{b}}")),
+          a: async function* () {
+            await gate.promise;
+            yield "a";
+          }
+        },
+        { acquire: () => (++requests === 3 ? refuse() : Promise.resolve(() => {})) }
+      );
+      engine.start(collectEngineSink().sink);
+      await engine.write("{{n}}");
+      await setImmediate();
+
+      gate.resolve();
+
+      await expect(engine.end()).rejects.toThrow("refused");
+      expect(called).toEqual(["n", "a"]);
     });
 
     it("carries on past a rejected request of a match that had started in the kept slot, and makes a new one for the next", async () => {

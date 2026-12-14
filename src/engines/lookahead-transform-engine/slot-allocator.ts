@@ -12,6 +12,13 @@ export interface SlotRequest {
   waiting: WaitingMatch | undefined;
 }
 
+function forgetContent(node: EngineSlotNode): void {
+  node.getOriginalContent = undefined;
+  node.iterable = undefined;
+  node.permit = undefined;
+  node.replacement = undefined;
+}
+
 export class SlotAllocator {
   readonly #strategy: ConcurrencyStrategy;
   readonly #spareRequests = new Set<SlotRequest>();
@@ -32,18 +39,15 @@ export class SlotAllocator {
       return;
     }
     const request: SlotRequest = { waiting };
-    node.request = request;
     this.#strategy.acquire(node).then(
       (release) => {
-        this.#spareRequests.delete(request);
-        if (request.waiting === undefined) release();
-        else request.waiting.start(release);
+        const settled = this.#settle(request);
+        if (settled === undefined) release();
+        else settled.start(release);
       },
-      (error: unknown) => {
-        this.#spareRequests.delete(request);
-        request.waiting?.fail(error);
-      }
+      (error: unknown) => this.#settle(request)?.fail(error)
     );
+    node.request = request;
   }
 
   keep(release: Release): void {
@@ -69,6 +73,7 @@ export class SlotAllocator {
   finishEmitting(slot: EngineSlotNode): void {
     if (slot.permit?.handedOff) this.#nestedToEmit--;
     this.#releaseIfUnneeded();
+    forgetContent(slot);
   }
 
   abandon(): void {
@@ -81,6 +86,13 @@ export class SlotAllocator {
     return () => {
       this.#lent = false;
     };
+  }
+
+  #settle(request: SlotRequest): WaitingMatch | undefined {
+    const { waiting } = request;
+    request.waiting = undefined;
+    this.#spareRequests.delete(request);
+    return waiting;
   }
 
   #takeSpareRequest(): SlotRequest | undefined {
