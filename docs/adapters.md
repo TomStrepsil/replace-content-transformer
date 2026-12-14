@@ -91,7 +91,7 @@ return new Response(replaced, response);
 Once 64 KiB of output (65,536 code units for the text pair) is unread, the engine calls no further replacement until no more than half of that is left unread:
 
 - `SerialTransformEngine` waits at the next match, buffering at most one chunk's text and one replacement past the limit.
-- `LookaheadTransformEngine` stops emitting, so its queue fills and it replaces only the matches already queued: up to its concurrency limit, or its `highWaterMark` for `nested()` replacements, which free their concurrency slot on return.
+- `LookaheadTransformEngine` stops emitting, so its queue fills and it replaces only the matches already queued: up to its concurrency limit, or, where that is at least 2, its `highWaterMark` for `nested()` replacements, which between them [keep only one slot](../src/engines/lookahead-transform-engine/README.md#the-slot-kept-for-nested-content) once they return.
 - Both wait between the pieces of an iterable replacement, such as a generator or a `fetch` body, but not an array, whose pieces already exist.
 
 Each pair takes a writable and a readable queuing strategy after the engine, as a `TransformStream` does:

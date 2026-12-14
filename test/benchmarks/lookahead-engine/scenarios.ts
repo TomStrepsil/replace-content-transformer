@@ -53,8 +53,8 @@ export interface Scenario {
    *
    * The slot is held across both phases (initiation + production), and
    * released only when the producer reaches `done: true`. Returning
-   * `Nested` releases the slot at return time — see the engine's slot
-   * lifetime docs.
+   * `Nested` releases the slot at return time, except for the one slot the
+   * engine keeps for nested content — see the engine's slot lifetime docs.
    */
   replacement: ReplacementFn;
   expectedOutput: string;
@@ -208,21 +208,13 @@ export const jitteredScenario: Scenario = {
 //   A    (serial)    ≈ 8 × (100 + 4×50) = 2 400 ms — depth-first: section N's
 //                      inner work runs immediately after its outer resolves,
 //                      so output flows section-by-section (maxGap ≈ 150 ms)
-//   A'   (c=1)       ≈ 2 400 ms — scanner pre-queues all 8 outer slots before
-//                      any replacement completes, so all outers run first
-//                      (t=0–800 ms) and inner work only begins after; output
-//                      is silent until t≈800 ms (maxGap ≈ 850 ms)
-//   B  (FIFO, c=4)   ≈ outer-0..3 (100 ms) + outer-4..7 (100 ms)
-//                      + 32 inner (8 batches × 50 ms = 400 ms) = 600 ms
-//   D  (breadthFirst)≈ identical to B — the lookahead scanner queues all
-//                      outer slots before inner slots exist, so FIFO and
-//                      breadthFirst make the same choices here
-//   C  (streamOrder) ≈ 600 ms total — same work, different order
-//                      inner-0-0..3 outrank outer-4..7 in stream order, so
-//                      section 0's inner work starts immediately at t=100 ms,
-//                      but outer-4..7 stall until t=300 ms, producing a
-//                      ~150 ms output gap mid-stream (visible in --timeline
-//                      and reflected in maxGap)
+//   A'   (c=1)       ≈ 2 400 ms — the engine keeps the only slot for nested
+//                      content from each outer's return until it has been
+//                      emitted, so sections run one at a time, as in A
+//   B/C/D (c=4)      ≈ 650 ms — one slot is kept for the match being emitted
+//                      and the other three look ahead, so section 0's inner
+//                      work starts at t=100 ms whatever the strategy, and
+//                      maxGap is ≈ 150 ms for all three
 // ---------------------------------------------------------------------------
 
 const NESTED_OUTER_COUNT = 8;
@@ -249,7 +241,7 @@ export const nestedWideScenario: Scenario = {
   description:
     `${NESTED_OUTER_COUNT} outer × ${NESTED_INNER_PER_OUTER} inner matches; ` +
     `outer=${NESTED_OUTER_DELAY_MS} ms, inner=${NESTED_INNER_DELAY_MS} ms — ` +
-    `C prioritises inner over pending outer siblings (higher maxGap mid-stream)`,
+    `the slot kept for nested content leaves B/C/D alike`,
   inputChunks: nestedInputChunks,
   createSearchStrategy: () => new StringAnchorSearchStrategy(["{{", "}}"]),
   replacement: async (match) => {
@@ -285,11 +277,9 @@ export const nestedWideScenario: Scenario = {
 // shallower (depth 0 < depth 1), keeping the outer pipeline moving.
 //
 // Both strategies process the same total compute, so totalMs is identical.
-// The difference is output pacing (maxGap): B stalls the outer pipeline for
-// one full inner-task batch before dispatching the next outer, creating larger
-// gaps between sections. D pre-computes inner tokens while later sections are
-// still being scanned, so those tokens are ready the moment output unblocks —
-// smaller maxGap.
+// The slot kept for nested content lets the match being emitted run whatever
+// the strategy, so maxGap is the same too; only the order of the work further
+// ahead differs (visible in --timeline).
 //
 // Parameters are chosen so the divergence is forced:
 //   outerDelay (20 ms) < chunkDelay (30 ms)
@@ -299,12 +289,8 @@ export const nestedWideScenario: Scenario = {
 //       order they arrived before the outer; D promotes the outer by depth)
 //
 // Expected outcomes (concurrencyOverride = 3):
-//   B: FIFO picks 3 waiting inner children over the arriving outer slot →
-//      outer pipeline stalls by one inner-task batch (80 ms) at each collision
-//      → larger maxGap
-//   D: breadthFirst picks outer slot (depth=0) over inner children (depth=1) →
-//      outer pipeline drains quickly, inner tokens accumulate and flush without
-//      stalls → smaller maxGap
+//   B: FIFO picks waiting inner children over the arriving outer slot
+//   D: breadthFirst picks outer slot (depth=0) over inner children (depth=1)
 // ---------------------------------------------------------------------------
 
 const STREAMING_OUTER_COUNT = 8;
@@ -333,7 +319,7 @@ export const nestedStreamingScenario: Scenario = {
     `${STREAMING_OUTER_COUNT} outer (${STREAMING_OUTER_DELAY_MS} ms) × ` +
     `${STREAMING_INNER_PER_OUTER} inner (${STREAMING_INNER_DELAY_MS} ms); ` +
     `chunks arrive every ${STREAMING_CHUNK_DELAY_MS} ms — ` +
-    `B/D identical totalMs; D reduces maxGap by keeping outer pipeline moving`,
+    `B/D identical totalMs; D dispatches later outers first`,
   inputChunks: streamingInputChunks,
   createSearchStrategy: () => new StringAnchorSearchStrategy(["{{", "}}"]),
   chunkDelayMs: STREAMING_CHUNK_DELAY_MS,
@@ -472,10 +458,10 @@ export const jitteredBodyScenario: Scenario = {
   expectedOutput: jitteredExpectedOutput
 };
 
-// Nested-wide-body: outer returns Nested (slot released at handoff, so
-// streaming the outer body is moot). Stream the inner replacements'
-// bodies instead — each inner's chunks emit over time, exercising the
-// child engine's slot accounting.
+// Nested-wide-body: outer returns Nested (its slot is released at handoff, or
+// kept for nested content, so streaming the outer body is moot). Stream the
+// inner replacements' bodies instead — each inner's chunks emit over time,
+// exercising the child engine's slot accounting.
 export const nestedWideBodyScenario: Scenario = {
   name: "Nested-wide-body",
   description:

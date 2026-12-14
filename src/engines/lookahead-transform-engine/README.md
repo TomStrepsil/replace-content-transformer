@@ -78,7 +78,7 @@ new LookaheadTransformEngine({
 });
 ```
 
-When the queue is full, the scanner stops at the next match and suspends until the drainer frees a slot; that pauses upstream pulls — so memory use is bounded even if downstream stalls. With `ReplaceContentTransform`, `ReplaceContentStream` or `ReplaceContentTextStream`, the drainer itself waits while their output is full, before its next slot or the next piece of a replacement, so the queue fills and replacements are called only for the matches already queued: up to the concurrency limit, or all of them for `nested()` replacements, which release their slot when they return. Until then, the scanner schedules each match it finds without waiting. The text before a match is queued as one slot with it, so the queue holds at most two slots beyond `highWaterMark`. Concurrency is bounded by the `ConcurrencyStrategy`; queued **output** is bounded by `highWaterMark` + 2 slots.
+When the queue is full, the scanner stops at the next match and suspends until the drainer frees a slot; that pauses upstream pulls — so memory use is bounded even if downstream stalls. With `ReplaceContentTransform`, `ReplaceContentStream` or `ReplaceContentTextStream`, the drainer itself waits while their output is full, before its next slot or the next piece of a replacement, so the queue fills and replacements are called only for the matches already queued: up to the concurrency limit, or, where that is at least 2, all of them for `nested()` replacements, which between them [keep only one slot](#the-slot-kept-for-nested-content) once they return. Until then, the scanner schedules each match it finds without waiting. The text before a match is queued as one slot with it, so the queue holds at most two slots beyond `highWaterMark`. Concurrency is bounded by the `ConcurrencyStrategy`; queued **output** is bounded by `highWaterMark` + 2 slots.
 
 To opt into unfettered dispatch initiation, use `new SemaphoreStrategy(Infinity)` explicitly.
 
@@ -98,10 +98,18 @@ For a typical `fetch`-based replacement this means:
 
 Two cases release the slot earlier than the body's natural end:
 
-- **`Nested` handoff** — returning `nested(body)` releases the parent's slot at return time. The nested body is re-scanned by a child engine, and each match found within acquires its own slot. This matches "one subrequest = one slot" counting models without double-counting at composition boundaries.
+- **`Nested` handoff** — returning `nested(body)` releases the parent's slot at return time, unless the engine [keeps it](#the-slot-kept-for-nested-content) for the nested content. The nested body is re-scanned by a child engine, and each match found within acquires its own slot. This matches "one subrequest = one slot" counting models without double-counting at composition boundaries.
 - **Replacement-function rejection** — if `replacement()` throws, the slot is released before the error propagates.
 
 This makes the dial directly map to platform limits like ["max N parallel sub-requests"](https://techdocs.akamai.com/edgeworkers/docs/resource-tier-limitations): set the `SemaphoreStrategy` / `PriorityQueueStrategy` concurrency to N and no more than N replacement iterables will be alive at once.
+
+### The slot kept for nested content
+
+Matches inside a nested body are found only once output reaches it. By then, later matches can hold every slot, and they keep them until output reaches them in turn. So from when the first `nested()` replacement returns until the last one has been emitted, the engine keeps one slot back, however many are nested and however deeply. Only the replacement being emitted uses it, in place of a slot of its own.
+
+This counts towards the concurrency limit, so it leaves one slot fewer for matches further ahead. With a concurrency of 1, no later match starts while a `nested()` replacement is waiting or being emitted: use at least 2 to look ahead past one.
+
+A match that starts in the kept slot doesn't wait for the `ConcurrencyStrategy` to grant its own. Its request goes to the next match found in nested content instead of another being made, or, if it is granted before there is one, the slot is released straight away. So the number of requests waiting doesn't grow with the length of nested content, and a custom strategy sees fewer requests than there are matches. One that delays grants, such as a rate limiter, doesn't delay a match that starts in the kept slot.
 
 ### Caveats
 

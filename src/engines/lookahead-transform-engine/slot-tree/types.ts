@@ -46,8 +46,9 @@ import type { Utf8Bytes } from "../../types.ts";
  * replacement function has returned. The slot is held while the drain loop
  * reads the replacement, and released when that read ends, however it ends:
  * `done`, an error, an early exit or `cancel()`. It is released immediately
- * on `Nested` handoff, replacement-fn rejection, `cancel()`, or an
- * `abandonPendingSignal` abort before the drain loop reaches the slot.
+ * on `Nested` handoff, unless the engine keeps it for the nested content, and
+ * on replacement-fn rejection, `cancel()`, or an `abandonPendingSignal` abort
+ * before the drain loop reaches the slot.
  */
 export interface IterableSlotNode extends SlotTreeNode {
   readonly kind: typeof SLOT_KIND.iterable;

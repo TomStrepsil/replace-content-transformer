@@ -18,6 +18,7 @@ import { AsyncChildQueue } from "./slot-tree/async-child-queue.ts";
 import { validateWholeNumberAtLeast } from "../../number-validation.ts";
 import joinText from "../../join-text.ts";
 import { Nested } from "./nested.ts";
+import { SlotAllocator } from "./slot-allocator.ts";
 import { SLOT_KIND } from "./slot-tree/constants.ts";
 import { closeAbandoned } from "../close-abandoned.ts";
 import { ignore } from "../ignore.ts";
@@ -193,10 +194,12 @@ export class LookaheadTransformEngine<TState, TMatch>
     if (this.#abandonSignal.aborted) {
       this.#stopListening();
       this.#livePermits.forEach(abandonPermit);
+      this.#slotAllocator?.abandon();
     }
     this.#wakeIfAborted();
   };
 
+  #slotAllocator: SlotAllocator | undefined;
   #siblingIndex = 0;
   #drainDone: Promise<void> | null = null;
   #slotsInFlight = 0;
@@ -236,7 +239,9 @@ export class LookaheadTransformEngine<TState, TMatch>
      * each child spawned via {@link #runNested}. Surfaced as
      * {@link LookaheadReplacementContext.depth} in replacement callbacks.
      */
-    depth: number = 0
+    depth: number = 0,
+    /** @internal Shared by every engine in a tree of {@link Nested} replacements. */
+    slotAllocator?: SlotAllocator
   ) {
     const { highWaterMark = DEFAULT_HIGH_WATER_MARK } = options;
     validateWholeNumberAtLeast("highWaterMark", highWaterMark, 1);
@@ -252,6 +257,7 @@ export class LookaheadTransformEngine<TState, TMatch>
     this.#options = options;
     this.#parent = parent;
     this.#depth = depth;
+    this.#slotAllocator = slotAllocator;
     this.#queue = new AsyncChildQueue<EngineSlot>(highWaterMark);
     this.#cancelAbortController = cancelAbortController;
     this.#abandonSignal = abandonSignal;
@@ -434,10 +440,18 @@ export class LookaheadTransformEngine<TState, TMatch>
           ? () => this._searchStrategy.matchToString(match)
           : undefined,
       iterable: undefined,
+      request: undefined,
       permit: undefined,
       replacement: undefined
     };
-    node.iterable = this.#runSlot(node, match, matchIndex, streamIndices);
+    const withinNested = this.#parent !== null;
+    node.iterable = withinNested
+      ? new Promise((resolve, reject) => {
+          const start = (release: () => void) =>
+            resolve(this.#runSlot(node, match, matchIndex, streamIndices, release));
+          this.#slotAllocator!.request(node, start, reject);
+        })
+      : this.#runSlot(node, match, matchIndex, streamIndices);
     void node.iterable.catch(ignore);
     return node;
   }
@@ -446,15 +460,16 @@ export class LookaheadTransformEngine<TState, TMatch>
     node: EngineSlotNode,
     match: TMatch,
     matchIndex: number,
-    streamIndices: StreamIndices
+    streamIndices: StreamIndices,
+    granted?: () => void
   ): Promise<AsyncIterable<string | Utf8Bytes> | Nested<string | Utf8Bytes>> {
-    const acquired = await this.#options.concurrencyStrategy.acquire(node);
+    const release = granted ?? (await this.#options.concurrencyStrategy.acquire(node));
     if (this.#scanStopSignal.aborted) {
-      acquired();
+      release();
       return emptyAsyncIterable();
     }
     const permit = new SlotPermit(
-      acquired,
+      release,
       this.#livePermits,
       this.#cancelAbortController.signal,
       this.#options.abandonPendingSignal === undefined ? undefined : new AbortController()
@@ -467,7 +482,9 @@ export class LookaheadTransformEngine<TState, TMatch>
         depth: this.#depth,
         signal: permit.signal
       });
-      if (result instanceof Nested) permit.releaseSlot();
+      if (result instanceof Nested) {
+        permit.handOffTo((this.#slotAllocator ??= new SlotAllocator(this.#options.concurrencyStrategy)));
+      }
       node.replacement = result;
       return result;
     } catch (err) {
@@ -497,6 +514,7 @@ export class LookaheadTransformEngine<TState, TMatch>
       if (!this.#cancelled) this._enqueueTo(this._sink, slot.value);
       return;
     }
+    this.#slotAllocator?.lendTo(slot);
     try {
       let result = slot.replacement ?? (await this.#untilAborted(slot.iterable!, this.#scanStopSignal));
       if (result === ABANDONED && !this.#abandonSignal.aborted && this.#replacementCalled(slot)) {
@@ -520,6 +538,7 @@ export class LookaheadTransformEngine<TState, TMatch>
       if (!this.#stoppedBy(error)) throw error;
       if (!this.#cancelled) this.#pieces.end(slot.getOriginalContent!());
     } finally {
+      this.#slotAllocator?.finishEmitting(slot);
       if (--this.#slotsInFlight === 0) this.#stopListening();
     }
   }
@@ -592,7 +611,8 @@ export class LookaheadTransformEngine<TState, TMatch>
     const child = new LookaheadTransformEngine<TState, TMatch>(
       { ...this.#options, abandonPendingSignal: this.#abandonSignal },
       parent,
-      this.#depth + 1
+      this.#depth + 1,
+      this.#slotAllocator
     );
     child.start({
       enqueue: (c: string | Utf8Bytes) => {

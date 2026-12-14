@@ -1,0 +1,285 @@
+import { describe, it, expect } from "vitest";
+import { setImmediate } from "node:timers/promises";
+import { LookaheadTransformEngine } from "./engine.ts";
+import type { ConcurrencyStrategy } from "./concurrency-strategy/types.ts";
+import { PriorityQueueStrategy } from "./concurrency-strategy/priority-queue-strategy.ts";
+import { SemaphoreStrategy } from "./concurrency-strategy/semaphore-strategy.ts";
+import { breadthFirst, streamOrder } from "./concurrency-strategy/node-comparators.ts";
+import { nested, type Nested } from "./nested.ts";
+import { asyncIterable, collectEngineSink } from "../../../test/utilities.ts";
+import {
+  braceStrategy,
+  heldSlotCounter,
+  never,
+  runEngine,
+  stalledAfterFirstItem
+} from "../../../test/engines/lookahead-transform-engine-fixtures.ts";
+
+type Replacement = AsyncIterable<string> | Nested<string>;
+type Replacements = Record<string, () => Replacement | Promise<Replacement>>;
+
+function engineReplacing(
+  replacements: Replacements,
+  concurrencyStrategy: ConcurrencyStrategy,
+  abandonPendingSignal?: AbortSignal
+) {
+  const called: string[] = [];
+  const engine = new LookaheadTransformEngine<object, string>({
+    searchStrategy: braceStrategy(),
+    replacement: async (match) => {
+      called.push(match);
+      return replacements[match]?.() ?? asyncIterable(`${match}!`);
+    },
+    concurrencyStrategy,
+    abandonPendingSignal
+  });
+  return { engine, called };
+}
+
+function pendingRequestCounter(concurrency: number) {
+  const inner = new SemaphoreStrategy(concurrency);
+  let pending = 0;
+  let mostPending = 0;
+  const strategy: ConcurrencyStrategy = {
+    async acquire() {
+      mostPending = Math.max(mostPending, ++pending);
+      const release = await inner.acquire();
+      pending--;
+      return release;
+    }
+  };
+  return { strategy, mostPending: () => mostPending };
+}
+
+const strategies: [string, (concurrency: number) => ConcurrencyStrategy][] = [
+  ["SemaphoreStrategy", (concurrency) => new SemaphoreStrategy(concurrency)],
+  ["PriorityQueueStrategy with streamOrder", (concurrency) => new PriorityQueueStrategy(concurrency, streamOrder)],
+  ["PriorityQueueStrategy with breadthFirst", (concurrency) => new PriorityQueueStrategy(concurrency, breadthFirst)]
+];
+
+describe("LookaheadTransformEngine", () => {
+  describe("concurrency slots around nested() replacements", () => {
+    describe.each(strategies)("with %s", (_, strategyOf) => {
+      it.each([1, 2, 8])("finishes when later matches want every one of %i slots before a nested match is found", async (concurrency) => {
+        const later = concurrency + 1;
+        const { sink, chunks } = collectEngineSink();
+        const { engine } = engineReplacing({ n: () => nested(asyncIterable("[{{c}}{{c}}]")) }, strategyOf(concurrency));
+
+        await runEngine(engine, sink, ["{{n}}" + "{{d}}".repeat(later)]);
+
+        expect(chunks.join("")).toBe("[c!c!]" + "d!".repeat(later));
+      });
+    });
+
+    it("finishes when matches nested two levels down find every slot taken", async () => {
+      const { sink, chunks } = collectEngineSink();
+      const { engine } = engineReplacing(
+        { n: () => nested(asyncIterable("[{{m}}{{c}}]")), m: () => nested(asyncIterable("<{{c}}>")) },
+        new SemaphoreStrategy(1)
+      );
+
+      await runEngine(engine, sink, ["{{n}}{{d}}{{d}}"]);
+
+      expect(chunks.join("")).toBe("[<c!>c!]d!d!");
+    });
+
+    it("calls the replacement once for a match that starts in the kept slot, and has released every slot at the end", async () => {
+      const slots = heldSlotCounter(1);
+      const { engine, called } = engineReplacing({ n: () => nested(asyncIterable("{{c}}")) }, slots.strategy);
+
+      await runEngine(engine, collectEngineSink().sink, ["{{n}}{{d}}"]);
+      await setImmediate();
+
+      expect(called).toEqual(["n", "c", "d"]);
+      expect(slots.held()).toBe(0);
+    });
+
+    it("keeps one slot between several nested() replacements, leaving the rest to later matches", async () => {
+      const { engine, called } = engineReplacing(
+        { n: () => nested(stalledAfterFirstItem()), d: () => stalledAfterFirstItem() },
+        new SemaphoreStrategy(3)
+      );
+      engine.start(collectEngineSink().sink);
+
+      await engine.write("{{n}}{{n}}{{n}}{{d}}{{d}}{{d}}");
+      await setImmediate();
+
+      expect(called).toEqual(["n", "n", "n", "d", "d"]);
+    });
+
+    it("gives a slot back when output reaches a match that can use the kept one instead", async () => {
+      const gate = Promise.withResolvers<void>();
+      async function* gated() {
+        await gate.promise;
+        yield "a";
+      }
+      const { engine, called } = engineReplacing(
+        { a: gated, b: () => stalledAfterFirstItem(), n: () => nested(asyncIterable("x")), d: () => stalledAfterFirstItem() },
+        new SemaphoreStrategy(3)
+      );
+      engine.start(collectEngineSink().sink);
+      await engine.write("{{a}}{{b}}{{n}}{{d}}{{d}}{{d}}");
+      await setImmediate();
+      expect(called).toEqual(["a", "b", "n"]);
+
+      gate.resolve();
+      await setImmediate();
+
+      expect(called).toEqual(["a", "b", "n", "d", "d"]);
+    });
+
+    it.each([
+      ["every match uses the kept slot", 1, "{{n}}", "{{c}}"],
+      ["a later match holds the other slot", 2, "{{n}}{{d}}", "{{c}}"],
+      ["each match inside it returns nested() too", 1, "{{n}}", "{{m}}"]
+    ])("asks for no more slots at once as nested content grows, when %s", async (_, concurrency, input, found) => {
+      const mostRequestedAtOnce = async (count: number) => {
+        const requests = pendingRequestCounter(concurrency);
+        const { engine } = engineReplacing(
+          {
+            n: () => nested(asyncIterable(...Array.from({ length: count }, () => found))),
+            m: () => nested(asyncIterable("{{c}}{{c}}"))
+          },
+          requests.strategy
+        );
+        await runEngine(engine, collectEngineSink().sink, [input]);
+        return requests.mostPending();
+      };
+
+      expect(await mostRequestedAtOnce(400)).toBe(await mostRequestedAtOnce(100));
+    });
+
+    it("starts matches after nested content in stream order, once ones inside it have started in the kept slot", async () => {
+      const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+      const { sink, chunks } = collectEngineSink();
+      const { engine, called } = engineReplacing(
+        {
+          n: () => nested(asyncIterable("{{a}}{{b}}")),
+          a: async function* () {
+            await gates[0].promise;
+            yield "a";
+          },
+          b: async function* () {
+            await gates[1].promise;
+            yield "b";
+          }
+        },
+        new SemaphoreStrategy(1)
+      );
+      engine.start(sink);
+      await engine.write("{{n}}");
+      await setImmediate();
+      await engine.write("{{d}}{{e}}");
+      gates[0].resolve();
+      await setImmediate();
+      await engine.write("{{f}}");
+      gates[1].resolve();
+
+      await engine.end();
+
+      expect(called).toEqual(["n", "a", "b", "d", "e", "f"]);
+      expect(chunks.join("")).toBe("abd!e!f!");
+    });
+
+    it("looks ahead inside nested content again once the slot that a later match held is free", async () => {
+      const laterReturns = Promise.withResolvers<void>();
+      const moreContent = Promise.withResolvers<void>();
+      const { engine, called } = engineReplacing(
+        {
+          n: () =>
+            nested(
+              (async function* () {
+                yield "{{a}}";
+                await moreContent.promise;
+                yield "{{b}}";
+              })()
+            ),
+          a: () => stalledAfterFirstItem(),
+          d: async () => {
+            await laterReturns.promise;
+            return nested(asyncIterable("x"));
+          }
+        },
+        new SemaphoreStrategy(2)
+      );
+      engine.start(collectEngineSink().sink);
+      await engine.write("{{n}}{{d}}");
+      await setImmediate();
+      laterReturns.resolve();
+      await setImmediate();
+
+      moreContent.resolve();
+      await setImmediate();
+
+      expect(called).toEqual(["n", "d", "a", "b"]);
+    });
+
+    it("releases the kept slot once the last nested() replacement has been emitted", async () => {
+      const slots = heldSlotCounter(1);
+      const { sink, chunks } = collectEngineSink();
+      const { engine } = engineReplacing({ n: () => nested(asyncIterable("x")) }, slots.strategy);
+      engine.start(sink);
+
+      await engine.write("{{n}}");
+      await setImmediate();
+
+      expect(chunks.join("")).toBe("x");
+      expect(slots.held()).toBe(0);
+    });
+
+    it("releases the kept slot on cancel()", async () => {
+      const slots = heldSlotCounter(2);
+      const { engine } = engineReplacing({ n: () => nested(stalledAfterFirstItem()) }, slots.strategy);
+      engine.start(collectEngineSink().sink);
+      await engine.write("{{n}}{{n}}");
+      await setImmediate();
+      expect(slots.held()).toBe(1);
+
+      engine.cancel();
+      await setImmediate();
+
+      expect(slots.held()).toBe(0);
+    });
+
+    it("releases the kept slot when abandonPendingSignal aborts, though output is held up", async () => {
+      const abandon = new AbortController();
+      const slots = heldSlotCounter(1);
+      const { engine } = engineReplacing({ n: () => nested(asyncIterable("{{c}}")) }, slots.strategy, abandon.signal);
+      engine.start({ ...collectEngineSink().sink, ready: () => never<void>() });
+      await engine.write("{{n}}");
+      await setImmediate();
+      expect(slots.held()).toBe(1);
+
+      abandon.abort();
+
+      expect(slots.held()).toBe(0);
+    });
+
+    it("holds the kept slot past an abandonPendingSignal abort until the replacement using it ends", async () => {
+      const abandon = new AbortController();
+      const gate = Promise.withResolvers<void>();
+      const slots = heldSlotCounter(1);
+      const { engine } = engineReplacing(
+        {
+          n: () => nested(asyncIterable("{{c}}")),
+          c: async function* () {
+            yield "c";
+            await gate.promise;
+          }
+        },
+        slots.strategy,
+        abandon.signal
+      );
+      engine.start(collectEngineSink().sink);
+      await engine.write("{{n}}");
+      await setImmediate();
+
+      abandon.abort();
+      expect(slots.held()).toBe(1);
+
+      gate.resolve();
+      await engine.end();
+      expect(slots.held()).toBe(0);
+    });
+  });
+});
