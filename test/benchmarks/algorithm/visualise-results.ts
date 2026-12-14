@@ -48,7 +48,7 @@ interface SuccinctResult {
   scenarios: SuccinctScenario[];
 }
 
-// Terminal colors
+// Terminal colours
 const colors = {
   reset: "\x1b[0m",
   bright: "\x1b[1m",
@@ -83,7 +83,7 @@ function createBarChart(
   return bar + empty;
 }
 
-// Generate terminal visualization for a single run
+// Generate terminal visualisation for a single run
 function visualiseTerminal(result: SuccinctResult): void {
   console.log(`${colors.bright}📊 Harness Comparison Results${colors.reset}`);
   console.log(
@@ -156,7 +156,7 @@ function visualiseTerminal(result: SuccinctResult): void {
   });
 }
 
-// Generate HTML visualization for a single run
+// Generate HTML visualisation for a single run
 function generateHtmlSingle(result: SuccinctResult): string {
   const harnessNames = Array.from(
     new Set(result.scenarios.flatMap((s) => s.runs.map((r) => r.harness)))
@@ -673,7 +673,7 @@ function generateWinnerSummaryHtml(result: SuccinctResult): string {
     .join("");
 }
 
-// Generate HTML time-series visualization
+// Generate HTML time-series visualisation
 function generateHtmlTimeseries(results: SuccinctResult[]): string {
   // Sort by timestamp
   results.sort(
@@ -829,7 +829,7 @@ function generateHtmlTimeseries(results: SuccinctResult[]): string {
   <div class="header">
     <h1>📈 Harness Performance Trends</h1>
     <div class="meta">
-      <strong>Runs analyzed:</strong> ${results.length}<br>
+      <strong>Runs analysed:</strong> ${results.length}<br>
       <strong>Date range:</strong> ${new Date(
         results[0].timestamp
       ).toLocaleDateString()} - ${new Date(
@@ -853,7 +853,7 @@ async function main() {
 Usage:
   cd test/benchmarks/algorithm
 
-  # Terminal visualization (single run)
+  # Terminal visualisation (single run)
   node --import tsx visualise-results.ts <file.json>
 
   # HTML chart (single run)
@@ -891,12 +891,12 @@ Usage:
     process.exit(1);
   }
 
-  // Generate visualization
+  // Generate visualisation
   if (isTimeseries) {
     if (isHtml) {
       console.log(generateHtmlTimeseries(results));
     } else {
-      console.error("Time-series visualization only supports --html output");
+      console.error("Time-series visualisation only supports --html output");
       process.exit(1);
     }
   } else {

@@ -23,7 +23,7 @@ export interface BlockDesignOptions<T> {
 }
 
 /**
- * Randomized Complete Block Design harness.
+ * Randomised Complete Block Design harness.
  *
  * Each block is one pass through all subjects in a fresh randomised
  * order. Running multiple blocks and taking within-block ratios cancels

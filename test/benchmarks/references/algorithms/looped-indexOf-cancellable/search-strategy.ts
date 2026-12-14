@@ -46,6 +46,8 @@ export class LoopedIndexOfCancellableSearchStrategy
         } else {
           haystack = state.buffer + haystack;
           absoluteCursor -= bufferLength;
+          state.buffer = "";
+          state.needleIndex = 0;
         }
       } else {
         haystack = state.buffer + haystack;
@@ -93,10 +95,5 @@ export class LoopedIndexOfCancellableSearchStrategy
       }
       state.streamOffset += inputLength;
     }
-  }
-
-  flush(state: LoopedIndexOfCancellableSearchState): string {
-    state.needleIndex = 0;
-    return super.flush(state);
   }
 }

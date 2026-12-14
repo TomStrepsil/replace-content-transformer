@@ -1,6 +1,20 @@
 import type { MatchSink } from "./types.js";
 import joinText from "../join-text.js";
 
+const SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM = 2 * 1024;
+const RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE = 8;
+
+const unsharedCopyOf = (text: string): string => {
+  if (text === "") return text;
+  try {
+    return JSON.parse(JSON.stringify(text)) as string;
+  } catch {
+    return text;
+  }
+};
+
+export type Finished = boolean;
+
 export default class HeldText<TMatch = string> {
   text = "";
   reportedTo = 0;
@@ -9,17 +23,28 @@ export default class HeldText<TMatch = string> {
   scan<TOwner, TState>(
     chunk: string,
     sink: MatchSink<TMatch>,
-    scanner: (this: TOwner, state: TState, sink: MatchSink<TMatch>) => void,
+    scanner: (this: TOwner, state: TState, sink: MatchSink<TMatch>) => Finished,
     owner: TOwner,
     state: TState
   ): void {
     this.text = joinText(this.text, chunk);
+    let finished: Finished = true;
     try {
-      scanner.call(owner, state, sink);
+      finished = scanner.call(owner, state, sink);
     } finally {
-      this.streamOffset += this.reportedTo;
-      this.text = this.text.slice(this.reportedTo);
-      this.reportedTo = 0;
+      const released = this.reportedTo;
+      if (
+        finished ||
+        released === this.text.length ||
+        (released >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM &&
+          released >= (this.text.length - released) * RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE)
+      ) {
+        const kept = this.text.slice(released);
+        const worthCopying = released >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM && released > kept.length;
+        this.text = worthCopying ? unsharedCopyOf(kept) : kept;
+        this.streamOffset += released;
+        this.reportedTo = 0;
+      }
     }
   }
 
@@ -50,9 +75,9 @@ export default class HeldText<TMatch = string> {
   }
 
   flush(): string {
-    const held = this.text;
+    const held = this.text.slice(this.reportedTo);
     this.text = "";
-    this.streamOffset = 0;
+    this.reportedTo = 0;
     return held;
   }
 }

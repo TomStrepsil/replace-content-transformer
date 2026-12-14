@@ -75,8 +75,6 @@ export class BalancedPairSearchStrategy implements SearchStrategy<BalancedPairSe
   }
 
   flush(state: BalancedPairSearchState): string {
-    state.pairStart = -1;
-    state.nestingLevel = 0;
     return this.anchorStrategy.flush(state);
   }
 

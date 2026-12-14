@@ -100,7 +100,7 @@ class BufferedIndexOfAnchoredCallbackSearchStrategy {
 }
 ```
 
-**State behavior:**
+**State behaviour:**
 
 - **Initial:** `partialChunk = ""`
 - **First delimiter not found:** Buffer last `delimiters[0].length - 1` characters

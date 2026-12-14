@@ -107,7 +107,7 @@ This makes the dial directly map to platform limits like ["max N parallel sub-re
 
 - **Total-call quotas** (e.g. [Akamai's "50 subrequests per worker"](https://techdocs.akamai.com/edgeworkers/docs/resource-tier-limitations#:~:text=Maximum%20number%20of%20HTTP%20sub%2Drequests%20allowed%20for%20responseProvider)) are not enforced by the strategy — the slot count caps _parallelism_, not _lifetime totals_. Track your own count from the replacement function and abort via the standard `AbortController` path when the budget is exhausted.
 - **Drain-loop serialisation is unchanged** — the in-order drainer still pulls one slot's iterable at a time, so a slow earlier body can hold the entire output stream behind it. This is a property of in-order delivery, independent of slot accounting.
-- **Avoid releasing early via `nested()` if you intended the parent's body to count** — `nested()` signals "my part is done; subsequent work is the child's problem." If your replacement is a single fetch whose body should count toward the limit, return the body directly rather than wrapping it in `nested()`.
+- **Avoid releasing early via `nested()` if you intended the parent's body to count** — `nested()` signals "my part is done; subsequent work is the child's problem." If your replacement is a single fetch whose body should count towards the limit, return the body directly rather than wrapping it in `nested()`.
 
 ## Cancellation
 

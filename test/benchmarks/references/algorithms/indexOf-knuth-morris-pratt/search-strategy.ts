@@ -49,6 +49,8 @@ export class IndexOfKnuthMorrisPrattSearchStrategy
         } else {
           haystack = state.buffer + haystack;
           absoluteCursor -= bufferLength;
+          state.buffer = "";
+          state.needleIndex = 0;
         }
       } else {
         haystack = state.buffer + haystack;
@@ -92,10 +94,5 @@ export class IndexOfKnuthMorrisPrattSearchStrategy
       }
       state.streamOffset += inputLength;
     }
-  }
-
-  flush(state: IndexOfKnuthMorrisPrattSearchState): string {
-    state.needleIndex = 0;
-    return super.flush(state);
   }
 }

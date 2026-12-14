@@ -92,10 +92,4 @@ export class LoopedIndexOfAnchoredGeneratorSearchStrategy
       state.streamOffset += haystack.length - bufferLength;
     }
   }
-
-  flush(state: LoopedIndexOfAnchoredSearchState): string {
-    state.currentNeedleIndex = 0;
-    state.matchConsumedLength = 0;
-    return super.flush(state);
-  }
 }

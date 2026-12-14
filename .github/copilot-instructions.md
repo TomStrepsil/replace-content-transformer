@@ -17,7 +17,8 @@ Do not comment on:
 ## Where to look hardest
 
 1. **Chunk boundaries.** A needle, regex match or anchor sequence that is split across two or more chunks, including a split after every character. Look at partial matches carried between chunks, and at text that is held back and must eventually be emitted.
-2. **State reset.** After `flush()` or `settle()`, or after a match completes, every field a strategy or engine uses has to be back to its initial value so the instance can be reused.
+2. **State reset.** After a match completes, every field that tracks a match in progress has to be ready for the next match in the same stream.
+   - After `flush()`, the state must hold nothing, as the engine may call it again. Its other fields needn't be reset: each stream gets its own state from `createState()`, so a state is never reused.
    - A strategy must leave everything it has not yielded in state when a `processChunk` or `settle` result is stopped early, so `flush()` returns it.
 3. **Regex semantics.** `lastIndex`, sticky and global flags, empty matches, zero-width lookarounds, capture groups and indices, and Unicode surrogate pairs at a chunk edge.
 4. **Async and iterator protocol.** `return()` and `throw()` propagation, cancellation, backpressure, and errors raised inside a replacement function or async generator.

@@ -12,12 +12,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The state a built-in search strategy creates is internal to it, so `RegexSearchState` no longer shows `buffer` or `streamOffset`: an engine gets it from `createState()` and passes it back
 - The README says `searchStrategyFactory` picks a strategy from its input where possible, and leaves `LookaheadTransformEngine` to the [Engines](./engines.md#lookaheadtransformengine) guide
 - Modules inside `lib/` have moved, with no change to the package's exports, and the class exported as `StringAnchorSearchStrategy` is now named that rather than `LoopedIndexOfAnchoredSearchStrategy`
+- `SearchStrategy.flush` and `settle` no longer reset a stream's state so that it can serve another stream. A strategy can still be shared by any number of streams, at once or in turn, as each engine creates its own state with `createState()`. `flush` still leaves nothing held
 
 ### Fixed
 
 - Fixed `RegexSearchStrategy` and `LeanRegexSearchStrategy` returning held-back content twice from `flush` after a chunk's scan throws, such as on a stack overflow from a very long candidate
 - Search strategies no longer allocate a closure for each chunk, and the regex strategies report each match to the engine with one call fewer, reducing a slowdown added after [4.1.0](#410---2026-11-24)
 - `SerialTransformEngine` checks for room downstream at each match with one comparison while there is room, removing about half of a slowdown that `ReplaceContentTransform`, `ReplaceContentStream` and `ReplaceContentTextStream` gained in [4.1.0](#410---2026-11-24)
+- Fixed an idle stream keeping the whole of its last chunk in memory while a search strategy holds back the end of it
 
 ## [4.1.0] - 2026-11-24
 

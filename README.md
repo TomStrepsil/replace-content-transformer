@@ -11,7 +11,7 @@ A <a href="https://streams.spec.whatwg.org/#transformer-api">WHATWG Transformer<
    <a href="https://github.com/TomStrepsil/replace-content-transformer/discussions/"><img src="https://img.shields.io/github/discussions/TomStrepsil/replace-content-transformer" alt="replace content transformer discussions" /></a>
    <img src="https://img.shields.io/github/stars/TomStrepsil/replace-content-transformer" alt="replace content transformer stars" />
    <img src="https://img.shields.io/github/forks/TomStrepsil/replace-content-transformer" alt="replace content transformer forks" />
-   <img src="https://img.shields.io/github/license/TomStrepsil/replace-content-transformer" alt="replace content transformer license" />
+   <img src="https://img.shields.io/github/license/TomStrepsil/replace-content-transformer" alt="replace content transformer licence" />
    <a href="https://github.com/TomStrepsil/replace-content-transformer/graphs/commit-activity"><img src="https://img.shields.io/badge/Maintained%3F-yes-green.svg" alt="replace content transformer is maintained" /></a>
 </p>
 
@@ -117,7 +117,7 @@ Node.js 22+, Bun 1.4+, Deno 1.38+, Chrome and Edge 85+, Firefox 102+, Safari 15+
 
 Contributions are welcome! [Raise an issue](https://github.com/TomStrepsil/replace-content-transformer/issues) to report a bug, to ask for a change to a search strategy or engine, or to request a new one, or submit a pull request. See [Contributing](./docs/CONTRIBUTING.md).
 
-## 📜 License
+## 📜 Licence
 
 [ISC](./LICENSE) © Tom Pereira ([GitHub](https://github.com/TomStrepsil))
 

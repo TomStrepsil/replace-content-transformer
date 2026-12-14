@@ -4,7 +4,7 @@ A single-needle search strategy using the [Knuth-Morris-Pratt (KMP) algorithm](h
 
 ## Purpose
 
-This strategy exists primarily as a **benchmarking proof-of-concept** to demonstrate that algorithmically-superior approaches implemented in JavaScript cannot compete with brute-force approaches using runtime-optimized native operations:
+This strategy exists primarily as a **benchmarking proof-of-concept** to demonstrate that algorithmically-superior approaches implemented in JavaScript cannot compete with brute-force approaches using runtime-optimised native operations:
 
 - ✅ **Matches a single needle only** - Takes one string pattern
 - ✅ **Smart buffering (KMP)** - Uses precomputed failure table for optimal prefix matching
@@ -46,23 +46,23 @@ for (let i = 0; i < haystack.length; i++) {
 - **Conditional branching** on every character (`while` loops, `if` statements)
 - **Array lookups** for the KMP failure table (`kmpTable[j - 1]`)
 
-All of this happens at **JavaScript speed**, which cannot compete with the runtime-optimized string operations used by the other strategies.
+All of this happens at **JavaScript speed**, which cannot compete with the runtime-optimised string operations used by the other strategies.
 
 **Why single-pass is slower than multiple slices (looped-indexOf):**
 
 Despite KMP's theoretical advantage (single pass vs multiple attempts), the looped-indexOf approach uses **native string comparison** for each suffix check:
 
 ```typescript
-if (suffix === prefix) // Native runtime comparison (SIMD-optimized)
+if (suffix === prefix) // Native runtime comparison (SIMD-optimised)
 ```
 
-Each equality check delegates to highly-optimized C++ string comparison routines that can process multiple bytes simultaneously (SIMD). Even checking `needle.length - 1` suffixes is faster than iterating character-by-character in JavaScript, because:
+Each equality check delegates to highly-optimised C++ string comparison routines that can process multiple bytes simultaneously (SIMD). Even checking `needle.length - 1` suffixes is faster than iterating character-by-character in JavaScript, because:
 
 - Native string operations are **orders of magnitude faster** than JS-level character access
 - Progressive slicing creates string views (cheap) that get compared at native speed
 - KMP's single-pass benefit is negated by the cost of JS-level iteration
 
-**Benchmarking insight:** This strategy demonstrates that **runtime optimizations dominate algorithmic cleverness**. Hand-rolled "smart" algorithms in JavaScript cannot beat simple approaches that leverage native operations, even when doing more work.
+**Benchmarking insight:** This strategy demonstrates that **runtime optimisations dominate algorithmic cleverness**. Hand-rolled "smart" algorithms in JavaScript cannot beat simple approaches that leverage native operations, even when doing more work.
 
 See [buffered-indexOf-cancellable](../buffered-indexOf-cancellable#comparison-with-alternative-single-needle-strategies) for detailed performance comparison.
 

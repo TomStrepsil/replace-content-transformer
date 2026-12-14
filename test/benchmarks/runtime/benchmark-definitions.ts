@@ -8,7 +8,7 @@ import {
 import type { StringAnchorSearchState as SearchState } from "../../../src/search-strategies/string-anchor/search-strategy.ts";
 
 /**
- * Core benchmark definitions - categorized object.
+ * Core benchmark definitions - categorised object.
  * Each top-level key is a category containing an array of benchmarks.
  *
  * Search strategies are stateless and reusable across streams; they are
@@ -242,7 +242,7 @@ export const benchmarkDefinitions: {
     {
       name: "Multi-chunk cross-boundary KMP scaling - distributed partial matches",
       description:
-        "30 chunks with cross-boundary patterns at varying split positions to test KMP table utilization",
+        "30 chunks with cross-boundary patterns at varying split positions to test KMP table utilisation",
       setup: (() => {
         const pattern = "BOUNDARY";
         const searchStrategy = new StringAnchorSearchStrategy([pattern]);

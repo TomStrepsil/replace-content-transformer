@@ -82,7 +82,7 @@ jobs:
           MERGED_PRS=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --base main --limit 1000 \
             --json number,mergeCommit,body)
 
-          # Initialize semver bump level (0=none, 1=patch, 2=minor, 3=major)
+          # Initialise semver bump level (0=none, 1=patch, 2=minor, 3=major)
           MAX_BUMP=0
 
           while IFS= read -r line; do

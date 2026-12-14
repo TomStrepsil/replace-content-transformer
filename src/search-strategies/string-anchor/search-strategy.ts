@@ -1,5 +1,5 @@
 import type { BufferGuardOptions, MatchSink, SearchStrategy } from "../types.js";
-import HeldText from "../held-text.js";
+import HeldText, { type Finished } from "../held-text.js";
 import bufferGuard, { type BufferGuard } from "../buffer-guard.js";
 import partialMatchLength from "./partial-match-length.js";
 import validateNeedles from "./validate-needles.js";
@@ -13,7 +13,7 @@ export type StringAnchorSearchState = {
   held: Readonly<HeldText>;
   /** Index of the current needle being matched in a multi-needle sequence @internal */
   currentNeedleIndex: number;
-  /** Length of the held partial match already consumed by earlier anchors @internal */
+  /** Length of the held partial match already consumed by earlier anchors, while one is held @internal */
   matchConsumedLength: number;
 };
 
@@ -76,8 +76,6 @@ export class StringAnchorSearchStrategy
   }
 
   flush(state: StringAnchorSearchState): string {
-    state.currentNeedleIndex = 0;
-    state.matchConsumedLength = 0;
     return state.held.flush();
   }
 
@@ -96,21 +94,21 @@ export class StringAnchorSearchStrategy
     return !accept(state, held.streamIndex(matchStart), held.text.slice(searchedFrom, to));
   }
 
-  private scan(state: StringAnchorSearchState, sink: MatchSink): void {
+  private scan(state: StringAnchorSearchState, sink: MatchSink): Finished {
     const { held } = state;
     const { text } = held;
     const length = text.length;
     let reported = 0;
-    let position = state.matchConsumedLength;
-    state.matchConsumedLength = 0;
+    let position = state.currentNeedleIndex === 0 ? held.reportedTo : state.matchConsumedLength;
     for (;;) {
-      const currentNeedle = this.needles[state.currentNeedleIndex];
+      const needleIndex = state.currentNeedleIndex;
+      const currentNeedle = this.needles[needleIndex];
       let index: number;
-      if (state.currentNeedleIndex === 0) {
+      if (needleIndex === 0) {
         index = text.indexOf(currentNeedle, position);
         if (index === -1) {
           held.reportText(sink, length - partialMatchLength(text, currentNeedle, length - position));
-          return;
+          return true;
         }
         held.reportText(sink, index);
         reported = index;
@@ -121,7 +119,7 @@ export class StringAnchorSearchStrategy
         if (index === -1) {
           if (length < limit) {
             state.matchConsumedLength = position - reported;
-            return;
+            return true;
           }
           state.currentNeedleIndex = 0;
           position = this.guard.release(text, reported);
@@ -133,7 +131,7 @@ export class StringAnchorSearchStrategy
 
       const searchedFrom = position;
       position = index + currentNeedle.length;
-      state.currentNeedleIndex = (state.currentNeedleIndex + 1) % this.needles.length;
+      state.currentNeedleIndex = (needleIndex + 1) % this.needles.length;
       if (state.currentNeedleIndex !== 0) continue;
       if (this.acceptMatch !== undefined && this.rejects(this.acceptMatch, state, reported, searchedFrom, position)) {
         state.currentNeedleIndex = this.needles.length - 1;
@@ -141,7 +139,7 @@ export class StringAnchorSearchStrategy
       }
       const from = reported;
       reported = position;
-      if (!held.reportMatch(sink, text.slice(from, position), from, position)) return;
+      if (!held.reportMatch(sink, text.slice(from, position), from, position)) return false;
     }
   }
 }

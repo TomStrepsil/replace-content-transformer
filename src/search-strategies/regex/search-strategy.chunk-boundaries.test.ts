@@ -413,5 +413,14 @@ describe("RegexSearchStrategy", () => {
       expect(strategy.flush(state)).toBe('"y z');
       expect(settleResults(strategy, state)).toEqual([]);
     });
+
+    it("settles nothing when flushed first while stopped at a match", () => {
+      const strategy = new RegexSearchStrategy(/a/);
+      const state = strategy.createState();
+      strategy.processChunk("aa!", state, { reportText() {}, reportMatch: () => false });
+
+      expect(strategy.flush(state)).toBe("a!");
+      expect(settleResults(strategy, state)).toEqual([]);
+    });
   });
 });

@@ -60,11 +60,11 @@ export interface SearchStrategy<TState, TMatch = string> {
   processChunk(haystack: string, state: TState, sink: MatchSink<TMatch>): undefined;
 
   /**
-   * Return everything held in `state` as raw text, without searching it, and re-set `state`
-   * for re-use.
+   * Return everything held in `state` as raw text, without searching it, leaving nothing held,
+   * so that calling it again returns `""`.
    *
    * Engines call this at end of stream when there is no {@link settle}, and in place of
-   * {@link settle} once `stopReplacingSignal` has aborted.
+   * {@link settle}, or of searching each later chunk, once `stopReplacingSignal` has aborted.
    *
    * @param state - Mutable state
    * @returns The held text, or `""` when nothing is held
@@ -72,8 +72,7 @@ export interface SearchStrategy<TState, TMatch = string> {
   flush(state: TState): string;
 
   /**
-   * Optional. Decide whatever remains held in `state`, now that no further input can arrive,
-   * and re-set `state` when it completes.
+   * Optional. Decide whatever remains held in `state`, now that no further input can arrive.
    *
    * Reports to `sink` as {@link processChunk} does, so a strategy that deferred a decision
    * at a chunk boundary can still report a real match once the stream ends. A strategy
