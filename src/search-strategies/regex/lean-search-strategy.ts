@@ -4,7 +4,7 @@ import features from "regex-partial-match/features";
 import hitEnd from "regex-partial-match/hitEnd";
 import { DEFAULT_OPTIONS } from "./default-options.js";
 import bufferGuard, { type BufferGuard } from "../buffer-guard.js";
-import HeldText from "../held-text.js";
+import HeldText, { type Finished } from "../held-text.js";
 import validateInput from "./input-validation.js";
 import validateOptions from "./options-validation.js";
 import codeUnitsInCodePointAt from "../code-units-in-code-point-at.js";
@@ -158,18 +158,19 @@ export class LeanRegexSearchStrategy
     state.held.scan("", sink, this.settleScan, this, state);
   }
 
-  private settleScan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): void {
+  private settleScan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): Finished {
     const { held } = state;
     const { text } = held;
     while (held.reportedTo < text.length) {
       const finalMatch = this.completeMatchRegex.exec(text.substring(held.reportedTo));
       if (finalMatch === null) break;
-      if (!this.reportSettledMatch(finalMatch, held, sink)) return;
+      if (!this.reportSettledMatch(finalMatch, held, sink)) return false;
     }
     held.reportText(sink, text.length);
+    return true;
   }
 
-  private scan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): void {
+  private scan(state: RegexSearchState, sink: MatchSink<StreamRegexMatch>): Finished {
     const { held } = state;
     const { text } = held;
     const length = text.length;
@@ -188,11 +189,12 @@ export class LeanRegexSearchStrategy
         held.reportText(sink, overLong ? this.guard.release(text, start) : start);
         if (overLong || windowEnd < length) continue;
         state.evaluatedBufferLength = length - held.reportedTo;
-        return;
+        return true;
       }
 
-      if (!this.reportSettledMatch(settledMatch, held, sink)) return;
+      if (!this.reportSettledMatch(settledMatch, held, sink)) return false;
     }
+    return true;
   }
 
   private reportSettledMatch(

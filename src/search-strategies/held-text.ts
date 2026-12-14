@@ -13,26 +13,32 @@ const unsharedCopyOf = (text: string): string => {
   }
 };
 
+export type Finished = boolean;
+
 export default class HeldText<TMatch = string> {
   text = "";
   reportedTo = 0;
   streamOffset = 0;
-  private pausedInPlace = false;
 
   scan<TOwner, TState>(
     chunk: string,
     sink: MatchSink<TMatch>,
-    scanner: (this: TOwner, state: TState, sink: MatchSink<TMatch>) => void,
+    scanner: (this: TOwner, state: TState, sink: MatchSink<TMatch>) => Finished,
     owner: TOwner,
     state: TState
   ): void {
     this.text = joinText(this.text, chunk);
-    this.pausedInPlace = false;
+    let finished: Finished = true;
     try {
-      scanner.call(owner, state, sink);
+      finished = scanner.call(owner, state, sink);
     } finally {
-      if (!this.pausedInPlace) {
-        const released = this.reportedTo;
+      const released = this.reportedTo;
+      if (
+        finished ||
+        released === this.text.length ||
+        (released >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM &&
+          released >= (this.text.length - released) * RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE)
+      ) {
         const kept = this.text.slice(released);
         const worthCopying = released >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM && released > kept.length;
         this.text = worthCopying ? unsharedCopyOf(kept) : kept;
@@ -65,12 +71,7 @@ export default class HeldText<TMatch = string> {
     }
     this.reportedTo = to;
     const offset = this.streamOffset;
-    if (sink.reportMatch(match, [offset + from, offset + to])) return true;
-    const unsearched = this.text.length - to;
-    const worthTrimming =
-      to >= SMALLEST_RELEASE_WORTH_COPYING_AWAY_FROM && to >= unsearched * RELEASED_PER_KEPT_WORTH_TRIMMING_A_PAUSE;
-    this.pausedInPlace = unsearched > 0 && !worthTrimming;
-    return false;
+    return sink.reportMatch(match, [offset + from, offset + to]);
   }
 
   flush(): string {

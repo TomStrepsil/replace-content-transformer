@@ -46,6 +46,8 @@ export class LoopedIndexOfCancellableSearchStrategy
         } else {
           haystack = state.buffer + haystack;
           absoluteCursor -= bufferLength;
+          state.buffer = "";
+          state.needleIndex = 0;
         }
       } else {
         haystack = state.buffer + haystack;

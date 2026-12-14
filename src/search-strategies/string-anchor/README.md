@@ -154,7 +154,7 @@ type StringAnchorSearchState = {
   held: Readonly<HeldText>;
   /** Index of the current needle being matched in a multi-needle sequence */
   currentNeedleIndex: number;
-  /** Length of the held partial match already consumed by earlier anchors */
+  /** Length of the held partial match already consumed by earlier anchors, while one is held */
   matchConsumedLength: number;
 };
 ```
