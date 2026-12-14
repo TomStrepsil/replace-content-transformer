@@ -98,6 +98,7 @@ const sliceMs = positive("slice");
 const processes = whole("processes", 1);
 const firstSeed = options.seed ? whole("seed", 0) : randomInt(2 ** 31);
 const budgetSeconds = options.budget ? seconds(options.budget) : undefined;
+const givenJobs = options.jobs ? whole("jobs", 1) : undefined;
 
 const toWholeCycles = (rounds: number) => Math.ceil(rounds / CYCLE.length) * CYCLE.length;
 const minRounds = toWholeCycles(whole("min-rounds", 0));
@@ -111,47 +112,35 @@ const isCandidate = ({ id, suite }: Subject) => (!suites || suites.includes(suit
 
 const wanted = options.runtimes?.split(",");
 const unknownRuntime = wanted?.find((runtime) => !RUNTIMES.includes(runtime as RuntimeName));
-if (unknownRuntime) throw new Error(`--runtimes ${unknownRuntime} isn't one of ${RUNTIMES.join(", ")}`);
-const needed = options.all || runtimesFor(changed) === "all" ? RUNTIMES : (["node"] as RuntimeName[]);
-const asked = needed.filter((runtime) => !wanted || wanted.includes(runtime));
-const installed = new Map(asked.map((runtime) => [runtime, isInstalled(runtime)]));
-const runtimes = asked.filter((runtime) => installed.get(runtime));
-const notInstalled = asked.filter((runtime) => !installed.get(runtime));
-
-const simulateNode = runtimes.includes("node") && !options["wall-clock"];
-const wallClockRuntimes = simulateNode ? runtimes.filter((runtime) => runtime !== "node") : runtimes;
-const measuredBy = [...(simulateNode ? ["node by simulation"] : []), ...(wallClockRuntimes.length > 0 ? [`${wallClockRuntimes.join(", ")} by wall clock`] : [])];
+if (unknownRuntime !== undefined) throw new Error(`--runtimes "${unknownRuntime}" isn't one of ${RUNTIMES.join(", ")}`);
+const isWanted = (runtime: RuntimeName) => !wanted || wanted.includes(runtime);
+const allowedRuntimes = RUNTIMES.filter(isWanted);
+const simulateNode = isWanted("node") && !options["wall-clock"];
 
 const narrowed = suites || subjectPattern ? " allowed by `--suites` and `--subjects`" : "";
 const noSubjectSelected = options.all
   ? "No subject matches `--suites` and `--subjects`, so nothing was measured."
   : `No subject${narrowed} uses a file under \`src/\` changed since the base, so nothing was measured. \`--all\` measures every subject.`;
+const onlyNeedsNode =
+  "This change only needs Node, which `--runtimes` leaves out, so nothing was measured. `--all` measures every subject on every installed runtime.";
+let notInstalled = allowedRuntimes.some(isInstalled) ? [] : allowedRuntimes;
 let nothingMeasured =
-  runtimes.length === 0
-    ? asked.length === 0
-      ? "This change only needs Node, which `--runtimes` leaves out, so nothing was measured. `--all` measures every subject on every installed runtime."
-      : `${asked.join(", ")} ${asked.length === 1 ? "isn't" : "aren't"} installed, so nothing was measured.`
-    : !options.all && measuredChanges(changed).length === 0
-      ? noSubjectSelected
+  !options.all && measuredChanges(changed).length === 0
+    ? noSubjectSelected
+    : notInstalled.length > 0
+      ? `${notInstalled.join(", ")} ${notInstalled.length === 1 ? "isn't" : "aren't"} installed, so nothing was measured.`
       : undefined;
 
-console.error(
-  `${changed.length} file(s) changed between ${baseRef} (${base.slice(0, 10)}) and ${headRef ?? "the working tree"}${nothingMeasured ? "" : `: measuring on ${measuredBy.join(" and ")}`}`
-);
+console.error(`${changed.length} file(s) changed between ${baseRef} (${base.slice(0, 10)}) and ${headRef ?? "the working tree"}`);
 
-if (!nothingMeasured && notInstalled.length > 0) {
-  console.error(`${notInstalled.join(", ")} not installed, so not measured, though this change is measured on every runtime.`);
-}
-
-let jobs = 0;
-if (!nothingMeasured && simulateNode) {
+function simulationJobs(): number {
   const cpus = dockerCpus();
   if (cpus === undefined) {
     throw new Error(
       "Measuring Node by simulation needs Docker running: see “Setting up simulation” in test/benchmarks/compare/README.md. Or pass --wall-clock to measure Node by wall clock instead."
     );
   }
-  jobs = options.jobs ? whole("jobs", 1) : cpus;
+  return givenJobs ?? cpus;
 }
 
 function subjectsOn(name: string, loaded: LoadedSubjects | Error): Map<string, Subject> {
@@ -173,6 +162,8 @@ function warnOfSharedLoadFailures(baseLoaded: LoadedSubjects | Error, headLoaded
 
 interface Selected {
   subjectIds: string[];
+  /** The runtimes the change needs, whether or not `--runtimes` allows them or they are installed. */
+  needed: RuntimeName[];
   pairs: number;
   /** Harness modules that load against the head but not the base, which the base loads from its own tooling instead. */
   ownCopies: string[];
@@ -181,10 +172,10 @@ interface Selected {
 }
 
 /**
- * The subjects to measure, from what each built side has, and how many of
- * their scenarios both sides have, to pair. A harness module that loads
- * against the head but not the base is measured on the base with the base's
- * own copy of it.
+ * The subjects to measure, from what each built side has, the runtimes the
+ * change needs, and how many of the subjects' scenarios both sides have, to
+ * pair. A harness module that loads against the head but not the base is
+ * measured on the base with the base's own copy of it.
  */
 async function select(sides: Sides): Promise<Selected> {
   let [baseLoaded, headLoaded] = await Promise.all([loadSubjects(sides.a), loadSubjects(sides.b)]);
@@ -200,18 +191,26 @@ async function select(sides: Sides): Promise<Selected> {
     const graph = createSourceGraph(sources);
     return new Map([...subjects].map(([id, { uses }]) => [id, graph.closureOf(uses)]));
   };
-  const subjectIds = options.all
-    ? [...new Set([...onHead.keys(), ...onBase.keys()])]
-    : selectSubjects([closuresOn(onBase, sides.sources.a), closuresOn(onHead, sides.sources.b)], changed);
+  const closures = options.all ? [] : [closuresOn(onBase, sides.sources.a), closuresOn(onHead, sides.sources.b)];
+  const subjectIds = options.all ? [...new Set([...onHead.keys(), ...onBase.keys()])] : selectSubjects(closures, changed);
+  const needed: RuntimeName[] = options.all || runtimesFor(closures, changed) === "all" ? RUNTIMES : ["node"];
   const pairs = subjectIds.reduce((sum, id) => sum + (onBase.has(id) ? (onHead.get(id)?.scenarios.length ?? 0) : 0), 0);
   const ownCopiesMeasured = ownCopies.filter((module) => subjectIds.some((id) => onBase.get(id)?.uses.some((use) => use.module === module)));
   if (ownCopiesMeasured.length > 0) {
     console.error(`${ownCopiesMeasured.length} harness module(s) don't load against the base, so the base runs its own copy of them`);
   }
-  return { subjectIds, pairs, ownCopies, ownCopiesMeasured };
+  return { subjectIds, needed, pairs, ownCopies, ownCopiesMeasured };
 }
 
-function announce(pairs: number, budget: number, secondsFor: (rounds: number) => number): void {
+function announceRuntimes(wallClockRuntimes: RuntimeName[], notInstalled: RuntimeName[]): void {
+  const measuredBy = [...(simulateNode ? ["node by simulation"] : []), ...(wallClockRuntimes.length > 0 ? [`${wallClockRuntimes.join(", ")} by wall clock`] : [])];
+  console.error(`Measuring on ${measuredBy.join(" and ")}`);
+  if (notInstalled.length > 0) {
+    console.error(`${notInstalled.join(", ")} not installed, so not measured, though this change is measured on every runtime.`);
+  }
+}
+
+function announceDuration(pairs: number, jobs: number, wallClockRuntimes: RuntimeName[], budget: number, secondsFor: (rounds: number) => number): void {
   const minutes = (duration: number) => Math.ceil(duration / SECONDS_PER_MINUTE);
   if (simulateNode) {
     console.error(
@@ -241,14 +240,21 @@ if (!nothingMeasured) {
   const sides = buildSides({ repoRoot, base, head: headRef && head, outDir: path.join(buildRoot, "compare-sides") });
   try {
     const selected = await select(sides);
-    const { subjectIds, pairs, ownCopies } = selected;
+    const { subjectIds, needed, pairs, ownCopies } = selected;
     ownCopiesMeasured = selected.ownCopiesMeasured;
     console.error(`${subjectIds.length} subject(s) selected`);
+    const asked = needed.filter(isWanted);
+    notInstalled = asked.filter((runtime) => !isInstalled(runtime));
+    const runtimes = asked.filter((runtime) => !notInstalled.includes(runtime));
+    const wallClockRuntimes = simulateNode ? runtimes.filter((runtime) => runtime !== "node") : runtimes;
     const secondsFor = (rounds: number) => (pairs * wallClockRuntimes.length * processes * rounds * SIDE_COUNT * sliceMs) / MS_PER_SECOND;
     budget = budgetSeconds ?? Math.ceil(secondsFor(maxRounds));
     if (subjectIds.length === 0) nothingMeasured = noSubjectSelected;
+    else if (asked.length === 0) nothingMeasured = onlyNeedsNode;
     else {
-      announce(pairs, budget, secondsFor);
+      const jobs = simulateNode ? simulationJobs() : 0;
+      announceRuntimes(wallClockRuntimes, notInstalled);
+      announceDuration(pairs, jobs, wallClockRuntimes, budget, secondsFor);
       if (simulateNode) {
         simulation = await simulateComparison({
           repoRoot,
