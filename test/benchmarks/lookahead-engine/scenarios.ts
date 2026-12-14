@@ -241,7 +241,7 @@ export const nestedWideScenario: Scenario = {
   description:
     `${NESTED_OUTER_COUNT} outer × ${NESTED_INNER_PER_OUTER} inner matches; ` +
     `outer=${NESTED_OUTER_DELAY_MS} ms, inner=${NESTED_INNER_DELAY_MS} ms — ` +
-    `the slot kept for nested content leaves B/C/D alike`,
+    `the slot kept for nested content gives B/C/D the same total and maxGap`,
   inputChunks: nestedInputChunks,
   createSearchStrategy: () => new StringAnchorSearchStrategy(["{{", "}}"]),
   replacement: async (match) => {
