@@ -21,6 +21,7 @@ const MEASURED_SOURCE = "src/";
 const RUNTIME_SENSITIVE_DIRECTORIES = ["src/adapters/", "src/engines/"];
 const RUNTIME_SENSITIVE_FILES = new Set([
   "src/join-text.ts",
+  "src/search-strategies/held-text.ts",
   "src/search-strategies/string-anchor/partial-match-length.ts"
 ]);
 
@@ -151,13 +152,20 @@ export function selectSubjects(closuresBySide: Map<string, Set<string>>[], chang
   );
 }
 
-/** Every runtime when a changed file is one whose cost is known to vary by runtime, otherwise Node alone. */
-export function runtimesFor(changedFiles: string[]): "all" | "node" {
-  return changedFiles.some(
-    (file) => RUNTIME_SENSITIVE_DIRECTORIES.some((directory) => file.startsWith(directory)) || RUNTIME_SENSITIVE_FILES.has(file)
-  )
-    ? "all"
-    : "node";
+function isRuntimeSensitive(file: string): boolean {
+  return RUNTIME_SENSITIVE_DIRECTORIES.some((directory) => file.startsWith(directory)) || RUNTIME_SENSITIVE_FILES.has(file);
+}
+
+/**
+ * Every runtime when a subject that both sides have runs, on either, a changed
+ * file whose cost is known to vary by runtime, otherwise Node alone. A subject
+ * only one side has is reported as new or removed, not measured.
+ */
+export function runtimesFor(closuresBySide: Map<string, Set<string>>[], changedFiles: string[]): "all" | "node" {
+  const sensitive = changedFiles.filter(isRuntimeSensitive);
+  const isMeasured = (id: string) => closuresBySide.every((closures) => closures.has(id));
+  const isRun = (file: string) => closuresBySide.some((closures) => [...closures].some(([id, closure]) => isMeasured(id) && closure.has(file)));
+  return sensitive.some(isRun) ? "all" : "node";
 }
 
 function git(repoRoot: string, ...args: string[]): string[] {
@@ -168,8 +176,13 @@ export function mergeBase(repoRoot: string, baseRef: string, headRef = "HEAD"): 
   return git(repoRoot, "merge-base", baseRef, headRef)[0];
 }
 
-/** The files that differ between `base` and `headRef`, or, without one, the working tree including untracked files. */
+/**
+ * The files that differ between `base` and `headRef`, or, without one, the
+ * working tree including untracked files. A renamed file is listed at both
+ * paths, as each side's closures have only its own.
+ */
 export function changedFiles(repoRoot: string, base: string, headRef?: string): string[] {
-  if (headRef) return git(repoRoot, "diff", "--name-only", base, headRef);
-  return [...new Set([...git(repoRoot, "diff", "--name-only", base), ...git(repoRoot, "ls-files", "--others", "--exclude-standard")])];
+  const differing = (...commits: string[]) => git(repoRoot, "diff", "--name-only", "--no-renames", ...commits);
+  if (headRef) return differing(base, headRef);
+  return [...new Set([...differing(base), ...git(repoRoot, "ls-files", "--others", "--exclude-standard")])];
 }

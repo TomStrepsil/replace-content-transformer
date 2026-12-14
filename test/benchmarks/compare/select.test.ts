@@ -1,5 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createSourceGraph, runtimesFor, selectSubjects, type SourceGraph } from "./select.ts";
+import { changedFiles, createSourceGraph, runtimesFor, selectSubjects, type SourceGraph } from "./select.ts";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS = 60_000;
@@ -90,16 +94,85 @@ describe("selectSubjects", () => {
 });
 
 describe("runtimesFor", () => {
+  const strategy = "src/search-strategies/regex/search-strategy.ts";
+  const engine = "src/engines/serial-transform-engine.ts";
+  const running = (...files: string[]) => new Map([["regex", new Set([strategy, ...files])]]);
+
   it.each([
     "src/adapters/web/transformer.ts",
-    "src/engines/serial-transform-engine.ts",
+    engine,
     "src/join-text.ts",
+    "src/search-strategies/held-text.ts",
     "src/search-strategies/string-anchor/partial-match-length.ts"
-  ])("is every runtime when %s changes", (file) => {
-    expect(runtimesFor(["README.md", file])).toBe("all");
+  ])("is every runtime when %s changes and a subject runs it", (file) => {
+    const closures = running(file);
+
+    expect(runtimesFor([closures, closures], ["README.md", file])).toBe("all");
   });
 
   it("is Node alone when no changed file is known to vary by runtime", () => {
-    expect(runtimesFor(["src/search-strategies/regex/search-strategy.ts"])).toBe("node");
+    const closures = running(engine);
+
+    expect(runtimesFor([closures, closures], [strategy])).toBe("node");
+  });
+
+  it.each([
+    ["a README", "src/engines/lookahead-transform-engine/README.md"],
+    ["a test", "src/engines/serial-transform-engine.cancel.test.ts"],
+    ["a module imported only for its types", "src/engines/types.ts"]
+  ])("is Node alone when %s under src/engines/, which no subject runs, changes alongside strategy code", (_, file) => {
+    const closures = running(engine);
+
+    expect(runtimesFor([closures, closures], [strategy, file])).toBe("node");
+  });
+
+  it("is every runtime when only one side's closure includes the changed engine file", () => {
+    expect(runtimesFor([running(engine), running()], [engine])).toBe("all");
+    expect(runtimesFor([running(), running(engine)], [engine])).toBe("all");
+  });
+
+  it("is Node alone when only a subject one side doesn't have, which isn't measured, runs the changed engine file", () => {
+    const withNewSubject = new Map([...running(), ["new", new Set([engine])]]);
+
+    expect(runtimesFor([running(), withNewSubject], [strategy, engine])).toBe("node");
+    expect(runtimesFor([withNewSubject, running()], [strategy, engine])).toBe("node");
+  });
+});
+
+describe("changedFiles", () => {
+  const before = "src/engines/engine.ts";
+  const after = "src/engine.ts";
+  let repo: string;
+  let base: string;
+  const git = (...args: string[]) =>
+    execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.test", "-c", "commit.gpgsign=false", ...args], {
+      cwd: repo,
+      encoding: "utf8"
+    }).trim();
+
+  beforeEach(() => {
+    repo = mkdtempSync(path.join(os.tmpdir(), "bench-compare-changed-"));
+    git("init", "--quiet");
+    git("config", "diff.renames", "true");
+    mkdirSync(path.join(repo, "src/engines"), { recursive: true });
+    writeFileSync(path.join(repo, before), "export const engine = 1;\n");
+    git("add", "--all");
+    git("commit", "--quiet", "--message", "Add an engine");
+    base = git("rev-parse", "HEAD");
+    renameSync(path.join(repo, before), path.join(repo, after));
+    git("add", "--all");
+  });
+  afterEach(() => {
+    rmSync(repo, { recursive: true, force: true });
+  });
+
+  it("lists a file renamed between two commits at both paths", () => {
+    git("commit", "--quiet", "--message", "Move the engine");
+
+    expect(changedFiles(repo, base, "HEAD").sort()).toEqual([after, before]);
+  });
+
+  it("lists a file renamed in the working tree at both paths", () => {
+    expect(changedFiles(repo, base).sort()).toEqual([after, before]);
   });
 });
