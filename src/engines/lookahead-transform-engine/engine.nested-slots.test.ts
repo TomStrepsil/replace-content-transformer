@@ -190,6 +190,50 @@ describe("LookaheadTransformEngine", () => {
       for (const engine of engines) engine.cancel();
     });
 
+    it("keeps nothing of a replacement that returns after cancel(), while another stream holds every slot", async () => {
+      const streams = 8;
+      const keptAliveByJavaScriptCoresConservativeStackScan = 2;
+      const returned: WeakRef<object>[] = [];
+      const strategiesInUse: ConcurrencyStrategy[] = [];
+      for (let stream = 0; stream < streams; stream++) {
+        const strategy = new PriorityQueueStrategy(1);
+        strategiesInUse.push(strategy);
+        const gate = Promise.withResolvers<void>();
+        const { engine, called } = engineReplacing(
+          {
+            n: () => nested(asyncIterable("{{a}}")),
+            a: async () => {
+              await gate.promise;
+              const replacement = asyncIterable("a!");
+              returned.push(new WeakRef(replacement));
+              return replacement;
+            }
+          },
+          strategy
+        );
+        const other = engineReplacing({ d: () => stalledAfterFirstItem() }, strategy);
+        engine.start(collectEngineSink().sink);
+        other.engine.start(collectEngineSink().sink);
+        await engine.write("prefix{{n}}");
+        await other.engine.write("{{d}}");
+        await setImmediate();
+        expect(called).toEqual(["n", "a"]);
+
+        engine.cancel();
+        await setImmediate();
+        expect(other.called).toEqual(["d"]);
+        gate.resolve();
+        await setImmediate();
+      }
+
+      collectGarbage();
+
+      const alive = returned.filter((reference) => reference.deref() !== undefined);
+      expect(returned).toHaveLength(streams);
+      expect(alive.length).toBeLessThanOrEqual(keptAliveByJavaScriptCoresConservativeStackScan);
+      expect(strategiesInUse).toHaveLength(streams);
+    });
+
     it("starts matches after nested content in stream order, once ones inside it have started in the kept slot", async () => {
       const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
       const { sink, chunks } = collectEngineSink();
@@ -383,6 +427,24 @@ describe("LookaheadTransformEngine", () => {
       expect(slots.held()).toBe(0);
     });
 
+    it("releases the kept slot when the sink's ready() throws before a returned nested() replacement is emitted", async () => {
+      const slots = heldSlotCounter(1);
+      const { engine } = engineReplacing({ n: () => nested(asyncIterable("x")) }, slots.strategy);
+      const readiness = [
+        () => undefined,
+        () => setImmediate(),
+        () => {
+          throw new Error("sink failed");
+        }
+      ];
+      engine.start({ ...collectEngineSink().sink, ready: () => readiness.shift()!() });
+
+      await engine.write("prefix{{n}}");
+
+      await expect(engine.end()).rejects.toThrow("sink failed");
+      expect(slots.held()).toBe(0);
+    });
+
     it("releases the kept slot when abandonPendingSignal aborts, though output is held up", async () => {
       const abandon = new AbortController();
       const slots = heldSlotCounter(1);
@@ -395,6 +457,51 @@ describe("LookaheadTransformEngine", () => {
       abandon.abort();
 
       expect(slots.held()).toBe(0);
+    });
+
+    it("closes the source of a nested() replacement that returns after an abandonPendingSignal abort, while the kept slot is in use", async () => {
+      const abandon = new AbortController();
+      const streaming = Promise.withResolvers<void>();
+      const returning = Promise.withResolvers<void>();
+      let closed = false;
+      const source: AsyncIterable<string> = {
+        [Symbol.asyncIterator]: () => ({
+          next: async () => ({ done: false, value: "x" }),
+          return: async () => {
+            closed = true;
+            return { done: true, value: undefined };
+          }
+        })
+      };
+      const { engine } = engineReplacing(
+        {
+          n: () => nested(asyncIterable("{{c}}")),
+          c: async function* () {
+            yield "c";
+            await streaming.promise;
+          },
+          m: async () => {
+            await returning.promise;
+            return nested(source);
+          }
+        },
+        new SemaphoreStrategy(2),
+        abandon.signal
+      );
+      const { sink, chunks } = collectEngineSink();
+      engine.start(sink);
+      await engine.write("{{n}}{{m}}");
+      await setImmediate();
+
+      abandon.abort();
+      returning.resolve();
+      await setImmediate();
+      streaming.resolve();
+      await engine.end();
+      await setImmediate();
+
+      expect(chunks.join("")).toBe("c{{m}}");
+      expect(closed).toBe(true);
     });
 
     it("holds the kept slot past an abandonPendingSignal abort until the replacement using it ends", async () => {

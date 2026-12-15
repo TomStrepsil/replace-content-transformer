@@ -280,6 +280,7 @@ export class LookaheadTransformEngine<TState, TMatch>
     this.#stopListening();
     this.#livePermits.forEach(cancelRead);
     this.#livePermits.forEach(abortPermit);
+    this.#slotAllocator?.abandon();
     this.#cancelAbortController.abort();
     this.#queue.close();
     this.#wakeIfAborted();
@@ -485,7 +486,7 @@ export class LookaheadTransformEngine<TState, TMatch>
       if (result instanceof Nested) {
         permit.handOffTo((this.#slotAllocator ??= new SlotAllocator(this.#options.concurrencyStrategy)));
       }
-      node.replacement = result;
+      if (node.permit === permit) node.replacement = result;
       return result;
     } catch (err) {
       permit.finish();
