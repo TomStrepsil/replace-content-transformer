@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Search strategies no longer allocate a closure for each chunk, and the regex strategies report each match to the engine with one call fewer, reducing a slowdown added after [4.1.0](#410---2026-11-24)
 - `SerialTransformEngine` checks for room downstream at each match with one comparison while there is room, removing about half of a slowdown that `ReplaceContentTransform`, `ReplaceContentStream` and `ReplaceContentTextStream` gained in [4.1.0](#410---2026-11-24)
 - Fixed an idle stream keeping the whole of its last chunk in memory while a search strategy holds back the end of it
+- Fixed `LookaheadTransformEngine` never finishing when later matches hold every concurrency slot that a match inside `nested()` content needs. It now keeps one slot for nested content, within the concurrency limit. See [The slot kept for nested content](../src/engines/lookahead-transform-engine/README.md#the-slot-kept-for-nested-content)
 
 ## [4.1.0] - 2026-11-24
 

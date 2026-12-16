@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { setFlagsFromString } from "node:v8";
 import { setImmediate } from "node:timers/promises";
-import { runInNewContext } from "node:vm";
 import { StringAnchorSearchStrategy } from "./string-anchor/search-strategy.js";
 import { BalancedPairSearchStrategy } from "./balanced-pair/search-strategy.js";
 import { RegexSearchStrategy } from "./regex/search-strategy.js";
@@ -14,6 +12,7 @@ import {
   outputWhenGuardThrows,
   outputWhenSinkThrows
 } from "../../test/utilities.js";
+import { collectGarbage } from "../../test/garbage-collector.js";
 import { chunksOf, everySplitOf, splitsOnCodePoints } from "../../test/splits.js";
 
 type Strategy = SearchStrategy<object, unknown>;
@@ -133,12 +132,6 @@ const strategiesUnderContract: StrategyUnderContract[] = [
   }
 ];
 
-const exposedGarbageCollector = (): (() => void) => {
-  if (typeof Bun !== "undefined") return () => Bun.gc(true);
-  setFlagsFromString("--expose-gc");
-  return runInNewContext("gc") as () => void;
-};
-const collectGarbage = exposedGarbageCollector();
 /** V8 keeps the last subject a RegExp matched, for the whole realm, until the next match. */
 const forgetLastRegExpSubject = () => /(?:)/.exec("");
 const heapUsedOnceIdle = async () => {

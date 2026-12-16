@@ -1,10 +1,13 @@
 import type { CancellableRead } from "../cancellable-read.ts";
 import type { Utf8Bytes } from "../types.ts";
 import type { Nested } from "./nested.ts";
+import type { SlotAllocator, SlotRequest } from "./slot-allocator.ts";
 import type { IterableSlotNode, TextSlotNode } from "./slot-tree/types.ts";
 
 export interface EngineSlotNode extends IterableSlotNode {
+  getOriginalContent: (() => string) | undefined;
   permit: SlotPermit | undefined;
+  request: SlotRequest | undefined;
   replacement: AsyncIterable<string | Utf8Bytes> | Nested<string | Utf8Bytes> | undefined;
 }
 
@@ -51,6 +54,7 @@ export class SlotPermit {
   previous: SlotPermit | undefined = undefined;
   next: SlotPermit | undefined = undefined;
   streaming = false;
+  handedOff = false;
   reading: CancellableRead<string | Utf8Bytes> | undefined = undefined;
   readonly signal: AbortSignal;
   #acquired: (() => void) | undefined;
@@ -79,15 +83,31 @@ export class SlotPermit {
     this.finish();
   }
 
-  releaseSlot(): void {
-    const acquired = this.#acquired;
+  get holdsSlot(): boolean {
+    return this.#acquired !== undefined;
+  }
+
+  swapSlot(acquired: () => void): void {
+    const previous = this.#takeSlot()!;
+    this.#acquired = acquired;
+    previous();
+  }
+
+  handOffTo(allocator: SlotAllocator): void {
+    const acquired = this.#takeSlot();
     if (acquired === undefined) return;
-    this.#acquired = undefined;
-    acquired();
+    this.handedOff = true;
+    allocator.keep(acquired);
   }
 
   finish(): void {
     this.#live.delete(this);
-    this.releaseSlot();
+    this.#takeSlot()?.();
+  }
+
+  #takeSlot(): (() => void) | undefined {
+    const acquired = this.#acquired;
+    this.#acquired = undefined;
+    return acquired;
   }
 }
