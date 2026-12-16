@@ -192,7 +192,9 @@ const engines = {
     id: "lookahead-nested",
     needs: { root: [...LOOKAHEAD_NEEDS.root!, "nested"] },
     create: (createStrategy, { replacement }) =>
-      lookaheadWith(createStrategy, async (match) => root.nested(yieldOnce(replacement(match))))
+      lookaheadWith(createStrategy, async (match, { depth }) =>
+        depth === 0 ? root.nested(yieldOnce(textOf(match))) : yieldOnce(replacement(match))
+      )
   }
 } satisfies Record<string, EngineDriver>;
 

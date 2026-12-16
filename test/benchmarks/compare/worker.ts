@@ -10,6 +10,7 @@ import { interleave, type Measure, type Pair, type Round } from "./scheduler.ts"
 import { currentRuntime, heapProbe, machine, runtimeVersion, seededRandom } from "./runtime.ts";
 import { pairKey, SIDE_NAMES, type MeasuredPair, type Side, type Unpaired, type WorkerPlan, type WorkerResult } from "./protocol.ts";
 import { loadSubjects } from "./sides.ts";
+import { withinTimeLimit } from "./time-limit.ts";
 import { loadFailureOf, loadOf } from "./subjects/index.ts";
 import type { LoadedSubjects, Scenario, Subject } from "./subjects/types.ts";
 
@@ -20,6 +21,7 @@ const BATCH_UNROLL = 4;
 const NS_PER_MS = 1e6;
 const ALLOCATION_WARMUP_RUNS = 5;
 const ALLOCATION_SAMPLES = 41;
+const CHECK_TIME_LIMIT_MS = 10_000;
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -101,7 +103,7 @@ for (const subject of plan.subjectIds) {
     }
     const checked: Partial<Record<Side, Awaited<ReturnType<Scenario["check"]>>>> = {};
     try {
-      for (const side of SIDES) checked[side] = await scenarios[side]!.check();
+      for (const side of SIDES) checked[side] = await withinTimeLimit(scenarios[side]!.check(), CHECK_TIME_LIMIT_MS);
     } catch (error) {
       const side = SIDES.find((candidate) => !checked[candidate])!;
       unpaired.push({ subject, scenario: scenario.name, reason: "invalid", detail: `on ${SIDE_NAMES[side]}: ${messageOf(error)}` });
