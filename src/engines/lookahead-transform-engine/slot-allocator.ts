@@ -19,15 +19,19 @@ function forgetContent(node: EngineSlotNode): void {
   node.replacement = undefined;
 }
 
+type Emitting = Pick<EngineSlotNode, "permit">;
+
 export class SlotAllocator {
   readonly #strategy: ConcurrencyStrategy;
   readonly #spareRequests = new Set<SlotRequest>();
   #nestedToEmit = 0;
   #kept: Release | undefined;
   #lent = false;
+  #emitting: Emitting | undefined;
 
-  constructor(strategy: ConcurrencyStrategy) {
+  constructor(strategy: ConcurrencyStrategy, emitting: Emitting) {
     this.#strategy = strategy;
+    this.#emitting = emitting;
   }
 
   request(node: EngineSlotNode, start: WaitingMatch["start"], fail: WaitingMatch["fail"]): void {
@@ -57,6 +61,7 @@ export class SlotAllocator {
   }
 
   lendTo(head: EngineSlotNode): void {
+    this.#emitting = head;
     if (!this.#lendable) return;
     const { permit, request } = head;
     if (permit !== undefined) {
@@ -70,7 +75,8 @@ export class SlotAllocator {
     start(this.#lend());
   }
 
-  lendToEmitting(permit: SlotPermit | undefined): void {
+  lendToEmitting(): void {
+    const permit = this.#emitting?.permit;
     if (permit !== undefined && this.#lendable) this.#swapInto(permit);
   }
 

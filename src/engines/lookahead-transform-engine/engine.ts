@@ -484,9 +484,11 @@ export class LookaheadTransformEngine<TState, TMatch>
         signal: permit.signal
       });
       if (result instanceof Nested) {
-        const allocator = (this.#slotAllocator ??= new SlotAllocator(this.#options.concurrencyStrategy));
+        const allocator = (this.#slotAllocator ??= new SlotAllocator(this.#options.concurrencyStrategy, {
+          permit: this.#emittingPermit()
+        }));
         permit.handOffTo(allocator);
-        allocator.lendToEmitting(this.#emittingPermit());
+        allocator.lendToEmitting();
       }
       if (node.permit === permit) node.replacement = result;
       return result;
@@ -497,9 +499,13 @@ export class LookaheadTransformEngine<TState, TMatch>
   }
 
   #emittingPermit(): SlotPermit | undefined {
+    const queued = new Set<SlotPermit | undefined>();
+    this.#queue.forEachBuffered((slot) => {
+      if (slot.kind === SLOT_KIND.iterable) queued.add(slot.permit);
+    });
     let emitting: SlotPermit | undefined;
     this.#livePermits.forEach((permit) => {
-      if (!this.#queue.holds((slot) => slot.kind === SLOT_KIND.iterable && slot.permit === permit)) emitting = permit;
+      if (!queued.has(permit)) emitting = permit;
     });
     return emitting;
   }

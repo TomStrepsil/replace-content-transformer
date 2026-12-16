@@ -6,8 +6,7 @@ import type { SlotNode } from "./types.ts";
  *
  * - `offer()` buffers the node, or hands it straight to a waiting consumer.
  * - `full` is whether the queue holds more than `limit` nodes and is open.
- * - `holds()` is whether a buffered node, not yet taken by the consumer,
- *   passes the test given.
+ * - `forEachBuffered()` visits the nodes not yet taken by the consumer.
  * - `room()` resolves once the queue is no longer `full`.
  * - `push()` offers the node, then waits for room. A node pushed before
  *   `close()` is always drained.
@@ -47,8 +46,8 @@ export class AsyncChildQueue<TNode extends SlotNode = SlotNode> implements Async
     this.#buffer.push(node);
   }
 
-  holds(isNode: (node: TNode) => boolean): boolean {
-    return this.#buffer.some(isNode);
+  forEachBuffered(visit: (node: TNode) => void): void {
+    this.#buffer.forEach(visit);
   }
 
   async room(): Promise<void> {
