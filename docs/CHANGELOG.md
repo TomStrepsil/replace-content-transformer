@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.2.0] - 2026-12-16
+
 ### Changed
 
 - The state a built-in search strategy creates is internal to it, so `RegexSearchState` no longer shows `buffer` or `streamOffset`: an engine gets it from `createState()` and passes it back
