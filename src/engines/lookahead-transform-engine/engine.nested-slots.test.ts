@@ -101,6 +101,93 @@ describe("LookaheadTransformEngine", () => {
       expect(slots.held()).toBe(0);
     });
 
+    it("lends the kept slot to the match being emitted when a later nested() replacement returns, so a match after it can start", async () => {
+      const streaming = Promise.withResolvers<void>();
+      const laterStarted = Promise.withResolvers<void>();
+      const { sink, chunks } = collectEngineSink();
+      const { engine } = engineReplacing(
+        {
+          a: async function* () {
+            yield "a";
+            streaming.resolve();
+            await laterStarted.promise;
+          },
+          n: async () => {
+            await streaming.promise;
+            return nested(asyncIterable("x"));
+          },
+          c: () => {
+            laterStarted.resolve();
+            return asyncIterable("c!");
+          }
+        },
+        new SemaphoreStrategy(2)
+      );
+
+      await runEngine(engine, sink, ["{{a}}{{n}}{{c}}"]);
+
+      expect(chunks.join("")).toBe("axc!");
+    });
+
+    it("lends the kept slot to the match being emitted when a later nested() replacement returns before it does, so a match after it can start", async () => {
+      const nestedReturned = Promise.withResolvers<void>();
+      const laterStarted = Promise.withResolvers<void>();
+      const { sink, chunks } = collectEngineSink();
+      const { engine } = engineReplacing(
+        {
+          a: async () => {
+            await nestedReturned.promise;
+            await setImmediate();
+            return (async function* () {
+              yield "a";
+              await laterStarted.promise;
+            })();
+          },
+          n: () => {
+            nestedReturned.resolve();
+            return nested(asyncIterable("x"));
+          },
+          c: () => {
+            laterStarted.resolve();
+            return asyncIterable("c!");
+          }
+        },
+        new SemaphoreStrategy(2)
+      );
+
+      await runEngine(engine, sink, ["{{a}}{{n}}{{c}}"]);
+
+      expect(chunks.join("")).toBe("axc!");
+    });
+
+    it("keeps the kept slot for nested content being emitted when a later nested() replacement returns, though a match between them holds a slot", async () => {
+      const emitting = Promise.withResolvers<void>();
+      const laterReturned = Promise.withResolvers<void>();
+      const { sink, chunks } = collectEngineSink();
+      const { engine } = engineReplacing(
+        {
+          n: () =>
+            nested(
+              (async function* () {
+                emitting.resolve();
+                await laterReturned.promise;
+                yield "[{{c}}]";
+              })()
+            ),
+          m: async () => {
+            await emitting.promise;
+            laterReturned.resolve();
+            return nested(asyncIterable("m"));
+          }
+        },
+        new SemaphoreStrategy(3)
+      );
+
+      await runEngine(engine, sink, ["{{n}}{{l}}{{m}}{{x}}{{y}}"]);
+
+      expect(chunks.join("")).toBe("[c!]l!mx!y!");
+    });
+
     it("keeps one slot between several nested() replacements, leaving the rest to later matches", async () => {
       const { engine, called } = engineReplacing(
         { n: () => nested(stalledAfterFirstItem()), d: () => stalledAfterFirstItem() },
@@ -114,7 +201,7 @@ describe("LookaheadTransformEngine", () => {
       expect(called).toEqual(["n", "n", "n", "d", "d"]);
     });
 
-    it("gives a slot back when output reaches a match that can use the kept one instead", async () => {
+    it("gives a slot back to later matches whenever the match being emitted can use the kept one instead", async () => {
       const gate = Promise.withResolvers<void>();
       async function* gated() {
         await gate.promise;
@@ -127,7 +214,7 @@ describe("LookaheadTransformEngine", () => {
       engine.start(collectEngineSink().sink);
       await engine.write("{{a}}{{b}}{{n}}{{d}}{{d}}{{d}}");
       await setImmediate();
-      expect(called).toEqual(["a", "b", "n"]);
+      expect(called).toEqual(["a", "b", "n", "d"]);
 
       gate.resolve();
       await setImmediate();
@@ -524,6 +611,68 @@ describe("LookaheadTransformEngine", () => {
       await setImmediate();
 
       abandon.abort();
+      expect(slots.held()).toBe(1);
+
+      gate.resolve();
+      await engine.end();
+      expect(slots.held()).toBe(0);
+    });
+
+    it("holds the kept slot past an abandonPendingSignal abort while a match streams in it, after a later nested() replacement has returned", async () => {
+      const abandon = new AbortController();
+      const gate = Promise.withResolvers<void>();
+      const slots = heldSlotCounter(2);
+      const { engine, called } = engineReplacing(
+        {
+          n: () => nested(asyncIterable("{{c}}{{m}}")),
+          c: async function* () {
+            yield "c";
+            await gate.promise;
+          },
+          m: () => nested(asyncIterable("x"))
+        },
+        slots.strategy,
+        abandon.signal
+      );
+      engine.start(collectEngineSink().sink);
+      await engine.write("{{n}}");
+      await setImmediate();
+      expect(called).toEqual(["n", "c", "m"]);
+
+      abandon.abort();
+      expect(slots.held()).toBe(1);
+
+      gate.resolve();
+      await engine.end();
+      expect(slots.held()).toBe(0);
+    });
+
+    it("holds the slot of a streaming match when a nested() replacement returns after an abandonPendingSignal abort", async () => {
+      const abandon = new AbortController();
+      const gate = Promise.withResolvers<void>();
+      const returning = Promise.withResolvers<void>();
+      const slots = heldSlotCounter(2);
+      const { engine } = engineReplacing(
+        {
+          a: async function* () {
+            yield "a";
+            await gate.promise;
+          },
+          m: async () => {
+            await returning.promise;
+            return nested(asyncIterable("x"));
+          }
+        },
+        slots.strategy,
+        abandon.signal
+      );
+      engine.start(collectEngineSink().sink);
+      await engine.write("{{a}}{{m}}");
+      await setImmediate();
+
+      abandon.abort();
+      returning.resolve();
+      await setImmediate();
       expect(slots.held()).toBe(1);
 
       gate.resolve();

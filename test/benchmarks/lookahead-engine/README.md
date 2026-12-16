@@ -56,7 +56,7 @@ Differences surface on **nested** scenarios where the replacement returns a [`Ne
 - **C (streamOrder)** prioritises the slot whose output appears earliest in the stream. In a nested tree this means a child slot of outer-0 outranks outer-1, so earlier sections' content completes sooner, at the cost of stalling later outer slots.
 - **D (breadthFirst)** processes all slots at a given tree depth before descending — outer slots always take precedence over their own children. Best when all outer branches should start concurrently before any inner work begins, keeping the outer pipeline moving.
 
-The engine [keeps one slot](../../../src/engines/lookahead-transform-engine/README.md#the-slot-kept-for-nested-content) for the replacement being emitted whatever the strategy, so output never waits behind later matches for a slot, and the strategy orders only the work further ahead. `total` and `maxGap` therefore differ little here. What C still changes is how soon the earliest sections are finished, which neither column shows: the more inner matches a section has, and the longer each takes to return, the bigger its lead.
+Whatever the strategy, the engine [keeps one slot](../../../src/engines/lookahead-transform-engine/README.md#the-slot-kept-for-nested-content) for the replacement being emitted, so output never waits behind later matches for one, and `total` and `maxGap` differ little here. C still finishes the earliest sections sooner, which neither column shows, by more the more inner matches a section has and the longer they take to return.
 
 The `--timeline` flag makes these differences visible as a Gantt chart: each replacement is drawn as a horizontal bar on a shared virtual-time axis, with chunk-emission markers (`▾`) beneath.
 
@@ -128,10 +128,10 @@ Drift-corrected ratios vs Serial (A) (within-block, 95% bootstrap CI on median r
 
 Key observations:
 
-- **`maxGap` is the same for every strategy**: the replacement being emitted can always use the slot the engine keeps for nested content, so section-0's inner matches don't queue behind outer-4..7 under B and D.
+- **`maxGap` is the same for every strategy**: the replacement being emitted always has the kept slot, so section-0's inner matches don't queue behind outer-4..7 under B and D.
 - **C is fastest (1580 ms)**: `streamOrder` gives the other slots to section-0's inner matches before the later outer ones.
 - **B and D are identical here**: the lookahead scanner queues all 8 outer slots before any inner slots exist, so both strategies see the same queue state at the moment inner slots are created — depth ordering (D) and FIFO (B) make the same choices.
-- **A' matches A**: with a single slot, which the engine keeps from the first outer replacement until it has been emitted, each section is finished before the next begins.
+- **A' matches A**: its one slot is kept for each section until it has been emitted, so each finishes before the next begins.
 
 **With `--timeline`**, each row is one replacement slot, labelled with its match index within its section, and drawn as a bar across the virtual time axis. Chunk-emission markers (`▾`) show when output became available. This makes the C vs B ordering visible: once the first four outer matches return, C starts all of section-0's inner matches, whereas B starts one, in the kept slot, alongside outer-4..6.
 

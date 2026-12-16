@@ -1,5 +1,5 @@
 import type { ConcurrencyStrategy } from "./concurrency-strategy/types.ts";
-import type { EngineSlotNode } from "./slot-permit.ts";
+import type { EngineSlotNode, SlotPermit } from "./slot-permit.ts";
 
 type Release = () => void;
 
@@ -57,10 +57,10 @@ export class SlotAllocator {
   }
 
   lendTo(head: EngineSlotNode): void {
-    if (this.#kept === undefined) return;
+    if (!this.#lendable) return;
     const { permit, request } = head;
     if (permit !== undefined) {
-      if (permit.holdsSlot) permit.swapSlot(this.#lend());
+      this.#swapInto(permit);
       return;
     }
     if (request?.waiting === undefined) return;
@@ -68,6 +68,10 @@ export class SlotAllocator {
     request.waiting = undefined;
     this.#spareRequests.add(request);
     start(this.#lend());
+  }
+
+  lendToEmitting(permit: SlotPermit | undefined): void {
+    if (permit !== undefined && this.#lendable) this.#swapInto(permit);
   }
 
   finishEmitting(slot: EngineSlotNode): void {
@@ -79,6 +83,14 @@ export class SlotAllocator {
   abandon(): void {
     this.#nestedToEmit = 0;
     this.#releaseIfUnneeded();
+  }
+
+  get #lendable(): boolean {
+    return this.#kept !== undefined && !this.#lent;
+  }
+
+  #swapInto(permit: SlotPermit): void {
+    if (permit.holdsSlot) permit.swapSlot(this.#lend());
   }
 
   #lend(): Release {

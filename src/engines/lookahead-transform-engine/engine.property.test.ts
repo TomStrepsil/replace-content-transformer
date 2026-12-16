@@ -11,7 +11,12 @@ import { StringAnchorSearchStrategy } from "../../search-strategies/string-ancho
 import { collectEngineSink } from "../../../test/utilities.ts";
 import { fuzz } from "../../../test/fuzz/fuzz.ts";
 
-type Replaced = { turnsToReturn: number; turnsToEnd: number; within: Replaced[] | null };
+type Replaced = {
+  turnsToReturn: number;
+  turnsToEnd: number;
+  waitsForEarlier: { match: number; whileStreaming: boolean } | null;
+  within: Replaced[] | null;
+};
 
 const strategies = {
   SemaphoreStrategy: (concurrency: number) => new SemaphoreStrategy(concurrency),
@@ -27,7 +32,15 @@ const TURNS_TO_CLEAN_UP = 20;
 
 const turns = fc.nat({ max: 2 });
 const { matches } = fc.letrec<{ matches: Replaced[]; within: Replaced[] | null }>((tie) => ({
-  matches: fc.array(fc.record({ turnsToReturn: turns, turnsToEnd: turns, within: tie("within") }), { maxLength: 5 }),
+  matches: fc.array(
+    fc.record({
+      turnsToReturn: turns,
+      turnsToEnd: turns,
+      waitsForEarlier: fc.option(fc.record({ match: fc.nat({ max: 20 }), whileStreaming: fc.boolean() })),
+      within: tie("within")
+    }),
+    { maxLength: 5 }
+  ),
   within: fc.option(tie("matches"), { maxDepth: 3, depthIdentifier: "nesting" })
 }));
 const concurrency = fc.integer({ min: 1, max: 3 });
@@ -66,6 +79,24 @@ function failingAt(call: number, message: string): () => void {
   };
 }
 
+function waitsForEarlierMatches(root: Replaced[]): (replaced: Replaced, whileStreaming: boolean) => Promise<void> {
+  const order: Replaced[] = [];
+  const list = (found: Replaced[]) =>
+    found.forEach((replaced) => {
+      order.push(replaced);
+      if (replaced.within !== null) list(replaced.within);
+    });
+  list(root);
+  const called = order.map(() => Promise.withResolvers<void>());
+  return async (replaced, whileStreaming) => {
+    const position = order.indexOf(replaced);
+    if (!whileStreaming) called[position].resolve();
+    const { waitsForEarlier } = replaced;
+    if (position === 0 || waitsForEarlier === null || waitsForEarlier.whileStreaming !== whileStreaming) return;
+    await called[waitsForEarlier.match % position].promise;
+  };
+}
+
 async function afterTurns(count: number): Promise<void> {
   for (let turn = 0; turn < count; turn++) await setImmediate();
 }
@@ -84,11 +115,12 @@ async function finishes(work: Promise<void>): Promise<boolean> {
 describe.each(Object.entries(strategies))("LookaheadTransformEngine with %s, over generated nested() trees", (name, strategyOf) => {
   fuzz(
     `lookahead-nested/${name}`,
-    "finishes with every replacement in stream order, never more of them active than the concurrency",
+    "finishes with every replacement in stream order, never more of them active than the concurrency, when replacements wait for earlier ones to be called",
     [matches, concurrency, highWaterMark],
     async (root: Replaced[], concurrency: number, highWaterMark: number) => {
       const replacedBy: Replaced[] = [];
       const inputOf = inputListing(replacedBy);
+      const waitForEarlier = waitsForEarlierMatches(root);
       const outputOf = (found: Replaced[]): string =>
         found.map(({ within }) => (within === null ? "R" : `[${outputOf(within)}]`)).join("-");
       let active = 0;
@@ -100,13 +132,16 @@ describe.each(Object.entries(strategies))("LookaheadTransformEngine with %s, ove
         concurrencyStrategy: strategyOf(concurrency),
         highWaterMark,
         replacement: async (match) => {
-          const { turnsToReturn, turnsToEnd, within } = replacedBy[Number(match.slice(2, -2))];
+          const replaced = replacedBy[Number(match.slice(2, -2))];
+          const { turnsToReturn, turnsToEnd, within } = replaced;
           mostActive = Math.max(mostActive, ++active);
+          await waitForEarlier(replaced, false);
           await afterTurns(turnsToReturn);
           if (within !== null) {
             active--;
             return nested(
               (async function* () {
+                await waitForEarlier(replaced, true);
                 await afterTurns(turnsToEnd);
                 yield `[${inputOf(within)}]`;
               })()
@@ -114,6 +149,7 @@ describe.each(Object.entries(strategies))("LookaheadTransformEngine with %s, ove
           }
           return (async function* () {
             yield "R";
+            await waitForEarlier(replaced, true);
             await afterTurns(turnsToEnd);
             active--;
           })();
