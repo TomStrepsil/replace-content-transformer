@@ -1,7 +1,8 @@
 /**
- * Public-API drivers: each exported strategy through each adapter, at each
- * chunk size, using only what the package exports, so that the performance
- * gate (#164) and history (#165) can reuse them. Keep their ids stable.
+ * Public-API drivers: each exported strategy through each adapter, and each
+ * shape of replacement through the adapters with backpressure, at each chunk
+ * size, using only what the package exports, so that the performance gate
+ * (#164) and history (#165) can reuse them. Keep their ids stable.
  */
 import { once } from "node:events";
 import type { Transform } from "node:stream";
@@ -111,26 +112,89 @@ const strategies: StrategyDriver[] = [
   }
 ];
 
+const encoder = new TextEncoder();
+
 async function* yieldOnce<T>(value: T): AsyncIterable<T> {
   yield value;
 }
 
+async function* yieldEach<T>(values: T[]): AsyncIterable<T> {
+  yield* values;
+}
+
+const piecesOf = (text: string) => [...text];
+
+function byteStreamOf(pieces: string[]): ReadableStream<Bytes> {
+  return new ReadableStream({
+    start(controller) {
+      for (const piece of pieces) controller.enqueue(encoder.encode(piece));
+      controller.close();
+    }
+  });
+}
+
+type SerialReplacementFn = import("../../../../src/index.ts").SerialReplacementFn<unknown>;
+type LookaheadReplacementFn = import("../../../../src/index.ts").LookaheadReplacementFn<unknown>;
+
+const SERIAL_NEEDS: Needs = { root: [ERAS[0].engine] };
+const LOOKAHEAD_NEEDS: Needs = { root: ["LookaheadTransformEngine", "SemaphoreStrategy"] };
+
+const serialWith = (createStrategy: StrategyDriver["create"], replacement: SerialReplacementFn) =>
+  new root.SerialTransformEngine({ searchStrategy: createStrategy() as never, replacement });
+
+const lookaheadWith = (createStrategy: StrategyDriver["create"], replacement: LookaheadReplacementFn) =>
+  new root.LookaheadTransformEngine({
+    searchStrategy: createStrategy() as never,
+    replacement,
+    concurrencyStrategy: new root.SemaphoreStrategy(4)
+  });
+
 const engines = {
   serial: {
     id: "serial",
-    needs: { root: [ERAS[0].engine] },
-    create: (createStrategy, { replacement }) =>
-      new root.SerialTransformEngine({ searchStrategy: createStrategy() as never, replacement })
+    needs: SERIAL_NEEDS,
+    create: (createStrategy, { replacement }) => serialWith(createStrategy, replacement)
   },
   lookahead: {
     id: "lookahead",
-    needs: { root: ["LookaheadTransformEngine", "SemaphoreStrategy"] },
+    needs: LOOKAHEAD_NEEDS,
+    create: (createStrategy, { replacement }) => lookaheadWith(createStrategy, async (match) => yieldOnce(replacement(match)))
+  },
+  serialPromise: {
+    id: "serial-promise",
+    needs: SERIAL_NEEDS,
+    create: (createStrategy, { replacement }) => serialWith(createStrategy, async (match) => replacement(match))
+  },
+  serialAsyncIterable: {
+    id: "serial-async-iterable",
+    needs: SERIAL_NEEDS,
+    create: (createStrategy, { replacement }) => serialWith(createStrategy, (match) => yieldEach(piecesOf(replacement(match))))
+  },
+  serialGenerator: {
+    id: "serial-generator",
+    needs: SERIAL_NEEDS,
     create: (createStrategy, { replacement }) =>
-      new root.LookaheadTransformEngine({
-        searchStrategy: createStrategy() as never,
-        replacement: async (match) => yieldOnce(replacement(match)),
-        concurrencyStrategy: new root.SemaphoreStrategy(4)
+      serialWith(createStrategy, function* (match) {
+        yield* piecesOf(replacement(match));
       })
+  },
+  serialByteStream: {
+    id: "serial-byte-stream",
+    needs: SERIAL_NEEDS,
+    create: (createStrategy, { replacement }) => serialWith(createStrategy, async (match) => byteStreamOf([replacement(match)]))
+  },
+  lookaheadByteStream: {
+    id: "lookahead-byte-stream",
+    needs: LOOKAHEAD_NEEDS,
+    create: (createStrategy, { replacement }) => lookaheadWith(createStrategy, async (match) => byteStreamOf(piecesOf(replacement(match))))
+  },
+  lookaheadNested: {
+    id: "lookahead-nested",
+    needs: { root: [...LOOKAHEAD_NEEDS.root!, "nested"] },
+    create: (createStrategy, { replacement }) =>
+      lookaheadWith(createStrategy, async (match, { depth }) =>
+        depth === 0 ? root.nested(yieldOnce(textOf(match))) : yieldOnce(replacement(match))
+      )
   }
 } satisfies Record<string, EngineDriver>;
 
@@ -161,8 +225,6 @@ const olderEngines = {
     create: (createStrategy, { replacement }) => new legacyRoot.FunctionReplacementProcessor({ searchStrategy: createStrategy(), replacement })
   }
 } satisfies Record<string, EngineDriver>;
-
-const encoder = new TextEncoder();
 
 function streamOf<T extends Chunk>(chunks: T[]): ReadableStream<T> {
   let next = 0;
@@ -371,10 +433,22 @@ interface Route {
 
 const [stringAnchor] = strategies;
 
+const BACKPRESSURED_ADAPTERS = new Set(["web-stream", "node-transform"]);
+const backpressuredAdapters = adapters.filter(({ id }) => BACKPRESSURED_ADAPTERS.has(id));
+const replacementShapes = [
+  engines.serialPromise,
+  engines.serialAsyncIterable,
+  engines.serialGenerator,
+  engines.serialByteStream,
+  engines.lookaheadByteStream,
+  engines.lookaheadNested
+];
+
 const eras: Route[][] = [
   [
     ...adapters.map((adapter) => ({ strategies, engine: engines.serial, adapter })),
     ...adapters.map((adapter) => ({ strategies: [stringAnchor], engine: engines.lookahead, adapter })),
+    ...replacementShapes.flatMap((engine) => backpressuredAdapters.map((adapter) => ({ strategies: [stringAnchor], engine, adapter }))),
     { strategies, engine: engines.serial, adapter: legacyAdapters.textBeforeBytes },
     { strategies: [stringAnchor], engine: engines.lookahead, adapter: legacyAdapters.textBeforeBytes }
   ],
@@ -393,6 +467,10 @@ const eras: Route[][] = [
 /**
  * Every exported strategy through every adapter with `SerialTransformEngine`,
  * and the string anchor strategy through every adapter with `LookaheadTransformEngine`,
+ * and through `ReplaceContentStream` and `ReplaceContentTransform` with each
+ * other shape of replacement: a `Promise`, an async iterable, a generator and
+ * a `ReadableStream` of bytes with `SerialTransformEngine`, and a
+ * `ReadableStream` of bytes and `nested()` with `LookaheadTransformEngine`,
  * leaving out any that the side measured doesn't export, with the entry points that didn't load.
  * A side from an earlier era, in `eras.ts`, runs the same subjects through its
  * own exports: each era's engine is exported by no other, so a side expresses
