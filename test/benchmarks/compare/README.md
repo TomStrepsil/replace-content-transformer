@@ -23,7 +23,7 @@ Without Docker, `--wall-clock` measures Node by wall clock too.
 
 ## How long it takes
 
-Before measuring, it says how many pairs (subject × scenario × runtime) it selected and how long it expects. Simulation takes about 8 s for each side of a pair at 8 jobs: a few minutes for a strategy change, about 12 for the serial engine. A pair that changes beyond the floor is simulated again with optimisation on: about 13 s more for each side. A change to engine or adapter code, or to [another file whose cost varies by runtime](#how-it-works), also runs on Bun and Deno, whose wall clock budget can reach 40 minutes. `--subjects`, `--suites` and `--budget` shorten it, leaving more pairs inconclusive or unmeasured.
+Before measuring, it says how many pairs (subject × scenario × runtime) it selected and how long it expects. Simulation takes about 8 s for each side of a pair at 8 jobs: a few minutes for a strategy change, about 13 for the serial engine. A pair that changes beyond the floor is simulated again with optimisation on: about 13 s more for each side. A change to engine or adapter code, or to [another file whose cost varies by runtime](#how-it-works), also runs on Bun and Deno, whose wall clock budget can reach 40 minutes. `--subjects`, `--suites` and `--budget` shorten it, leaving more pairs inconclusive or unmeasured.
 
 ## Options
 
@@ -84,7 +84,7 @@ A PR retargeted to `main` gets no check until it is pushed to, or closed and reo
 
 ## Subjects
 
-- [`subjects/api.ts`](./subjects/api.ts): each exported strategy through each adapter, at 64 B, 1 KiB and 16 KiB chunks and as a short stream. It loads only the package's entry points. A commit from an earlier API era, in [`subjects/eras.ts`](./subjects/eras.ts), runs the same subjects through its own exports. Keep its ids stable, since the gate and history reuse it.
+- [`subjects/api.ts`](./subjects/api.ts): each exported strategy through each adapter, at 64 B, 1 KiB and 16 KiB chunks and as a short stream. Each other shape of replacement, through `ReplaceContentStream` and `ReplaceContentTransform`, whose backpressure it reaches, with the string anchor strategy: a `Promise`, an async iterable of several strings, a generator of several strings and a `ReadableStream` of bytes, such as a `fetch` body, with the serial engine, and a `ReadableStream` of several byte chunks and `nested()` content with no match of its own with the lookahead engine. Each resolves straight away, so it measures the engine rather than a wait. It loads only the package's entry points. A commit from an earlier API era, in [`subjects/eras.ts`](./subjects/eras.ts), runs the same subjects through its own exports. Keep its ids stable, since the gate and history reuse it.
 - [`subjects/algorithm.ts`](./subjects/algorithm.ts): each harness in [`harnesses/`](../harnesses/README.md), over the algorithm suite's [scenarios](../algorithm/scenarios.ts).
 - [`subjects/regex-shapes.ts`](./subjects/regex-shapes.ts): the regex strategy over the [regex-shapes](../regex-shapes/README.md) content shapes.
 
