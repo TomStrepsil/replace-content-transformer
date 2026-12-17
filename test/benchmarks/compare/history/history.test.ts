@@ -7,7 +7,7 @@ import ts from "typescript";
 import type { EraName } from "../subjects/eras.ts";
 import { eraOfCommit, failureOf, mergingPr, shardsOf } from "./commits.ts";
 import { harnessFiles, measurementPackages } from "./harness.ts";
-import { changesOf, chartsOf, markersOf, pageOf, releasePoints } from "./page.ts";
+import { changesOf, chartsOf, markersOf, pageOf, releaseOf, releasePoints } from "./page.ts";
 import { POINT_SCHEMA_VERSION, type Image, type Point, type PointResult } from "./point.ts";
 
 const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -40,6 +40,11 @@ function point(
     gaps
   };
 }
+
+const releases = [
+  { tag: "v2.0.0", position: 6 },
+  { tag: "v1.0.0", position: 3 }
+];
 
 describe("eraOfCommit", () => {
   let repo: string;
@@ -155,7 +160,7 @@ describe("markersOf", () => {
 
 describe("chartsOf", () => {
   it("gives a chart per subject, grouped by adapter, with a series per scenario", () => {
-    const [chart] = chartsOf([point("a", 1, { results: [result("api/regex/node-transform/serial"), result("api/regex/node-transform/serial", "short stream")] })]);
+    const [chart] = chartsOf([point("a", 1, { results: [result("api/regex/node-transform/serial"), result("api/regex/node-transform/serial", "short stream")] })], []);
 
     expect(chart).toMatchObject({ subject: "api/regex/node-transform/serial", adapter: "node-transform", title: "regex, serial" });
     expect(chart.series.map(({ scenario }) => scenario)).toEqual(["64 B chunks", "short stream"]);
@@ -169,7 +174,14 @@ describe("chartsOf", () => {
       point("c", 3, { gaps: [{ subject: "api/regex/web-stream/serial", reason: "new" }] })
     ];
 
-    expect(chartsOf(points)[0].gaps).toEqual([{ sha: "b", position: 2, scenario: "64 B chunks", reason: "on the base: wrong output" }]);
+    expect(chartsOf(points, [])[0].gaps).toEqual([{ sha: "b", position: 2, scenario: "64 B chunks", reason: "on the base: wrong output" }]);
+  });
+
+  it("labels each point with the release that first shipped it", () => {
+    const subject = "api/regex/node-transform/serial";
+    const points = [point("a", 1, { results: [result(subject)] }), point("b", 5, { results: [result(subject)] }), point("c", 7, { results: [result(subject)] })];
+
+    expect(chartsOf(points, releases)[0].series[0].points.map(({ release }) => release)).toEqual(["v1.0.0", "v2.0.0", "unreleased"]);
   });
 });
 
@@ -182,16 +194,33 @@ describe("changesOf", () => {
       point("b", 2, { results: [result(subject, "64 B chunks", 125), result(subject, "1 KiB chunks", 100)] })
     ];
 
-    expect(changesOf(points)[1]).toMatchObject({ sha: "b", since: "a", changes: [{ subject, scenario: "64 B chunks", change: 0.25 }] });
+    expect(changesOf(points, [])[1]).toMatchObject({ sha: "b", since: "a", changes: [{ subject, scenario: "64 B chunks", change: 0.25 }] });
   });
 
   it("compares neither the first point nor the first in a new simulation image", () => {
     const points = [point("a", 1, { results: [result(subject)] }), point("b", 2, { results: [result(subject)], context: "fedcba9876543210" })];
 
-    expect(changesOf(points).map(({ uncompared, changes }) => ({ uncompared, changes }))).toEqual([
+    expect(changesOf(points, []).map(({ uncompared, changes }) => ({ uncompared, changes }))).toEqual([
       { uncompared: "first", changes: [] },
       { uncompared: "image", changes: [] }
     ]);
+  });
+
+  it("labels each commit with the release that first shipped it", () => {
+    const points = [point("a", 1), point("b", 5), point("c", 7)];
+
+    expect(changesOf(points, releases).map(({ release }) => release)).toEqual(["v1.0.0", "v2.0.0", "unreleased"]);
+  });
+});
+
+describe("releaseOf", () => {
+  it.each([
+    [1, "v1.0.0"],
+    [3, "v1.0.0"],
+    [4, "v2.0.0"],
+    [7, "unreleased"]
+  ])("labels the commit at position %i with the first release to ship it, %s", (position, release) => {
+    expect(releaseOf(position, releases)).toBe(release);
   });
 });
 

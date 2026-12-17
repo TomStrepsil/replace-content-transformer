@@ -9,7 +9,7 @@ export interface Marker {
 export interface SeriesPoint {
   sha: string;
   position: number;
-  version: string;
+  release: string;
   era: string;
   pr?: number;
   cycles: number;
@@ -24,6 +24,12 @@ export interface Chart {
   gaps: { sha: string; position: number; scenario?: string; reason: string }[];
 }
 
+export interface ReleaseTag {
+  tag: string;
+  /** The tagged commit's place in the first-parent history. */
+  position: number;
+}
+
 export interface Release {
   tag: string;
   /** The last point at or before the release, in first-parent order. */
@@ -32,6 +38,7 @@ export interface Release {
 }
 
 const IMAGE_HASH_LENGTH = 7;
+const UNRELEASED = "unreleased";
 const imageOf = ({ image }: Point) => `Node ${image.node}, valgrind ${image.valgrind}, image ${image.context.slice(0, IMAGE_HASH_LENGTH)}`;
 
 /** The points in first-parent order. */
@@ -49,8 +56,11 @@ export function markersOf(points: Point[]): Marker[] {
   });
 }
 
+/** The release that first ships the package at `position`, the oldest at or after it, from `releases` newest first. */
+export const releaseOf = (position: number, releases: ReleaseTag[]) => releases.findLast((release) => release.position >= position)?.tag ?? UNRELEASED;
+
 /** A chart per subject, a series per scenario, and where the subject has no point, and why. */
-export function chartsOf(points: Point[]): Chart[] {
+export function chartsOf(points: Point[], releases: ReleaseTag[]): Chart[] {
   const subjects = new Set(points.flatMap(({ results, gaps }) => [...results.map(({ subject }) => subject), ...gaps.map(({ subject }) => subject)]));
   return [...subjects]
     .filter((subject) => points.some(({ results }) => results.some((result) => result.subject === subject)))
@@ -66,7 +76,7 @@ export function chartsOf(points: Point[]): Chart[] {
           points: group.map(({ point: { commit }, result }) => ({
             sha: commit.sha,
             position: commit.position,
-            version: commit.version,
+            release: releaseOf(commit.position, releases),
             era: commit.era,
             ...(commit.pr && { pr: commit.pr }),
             cycles: result.cycles,
@@ -93,7 +103,7 @@ export interface ScenarioChange {
 export interface CommitChange {
   sha: string;
   position: number;
-  version: string;
+  release: string;
   era: string;
   subject: string;
   pr?: number;
@@ -104,10 +114,10 @@ export interface CommitChange {
 }
 
 /** For each point, how each scenario's cost moved from the point before it, over the scenarios with a result at both. */
-export function changesOf(points: Point[]): CommitChange[] {
+export function changesOf(points: Point[], releases: ReleaseTag[]): CommitChange[] {
   return points.map((point, index) => {
-    const { sha, position, version, era, subject, pr } = point.commit;
-    const commit = { sha, position, version, era, subject, ...(pr && { pr }) };
+    const { sha, position, era, subject, pr } = point.commit;
+    const commit = { sha, position, release: releaseOf(position, releases), era, subject, ...(pr && { pr }) };
     const previous = points[index - 1];
     if (!previous) return { ...commit, uncompared: "first", changes: [] };
     if (!sameImage(point.image, previous.image)) return { ...commit, uncompared: "image", changes: [] };
@@ -121,7 +131,7 @@ export function changesOf(points: Point[]): CommitChange[] {
 }
 
 /** Each release, newest first, at the last point at or before it. */
-export function releasePoints(points: Point[], releases: { tag: string; position: number }[]): Release[] {
+export function releasePoints(points: Point[], releases: ReleaseTag[]): Release[] {
   return releases.flatMap(({ tag, position }) => {
     const point = points.findLast(({ commit }) => commit.position <= position);
     return point ? [{ tag, sha: point.commit.sha, position: point.commit.position }] : [];
@@ -313,7 +323,7 @@ function renderChanges() {
           callbacks: {
             title: (items) => items[0].raw.commit.subject,
             label: ({ raw: { commit, summary } }) => [
-              short(commit.sha) + " · v" + commit.version + " · " + commit.era + " API",
+              short(commit.sha) + " · " + commit.release + " · " + commit.era + " API",
               "Median " + percent.format(summary.median) + ", from " + percent.format(summary.lowest) + " to " + percent.format(summary.highest) + ", over " + summary.count + " scenarios",
               "Largest: " + percent.format(summary.largest.change) + ", " + scenarioLabel(summary.largest),
               "Since " + short(commit.since),
@@ -400,7 +410,7 @@ function renderSubjects() {
                   const p = item.raw.point;
                   return [
                     item.dataset.label + ": " + item.raw.y.toFixed(4) + "× " + short(item.raw.reference.sha) + "'s cost",
-                    short(p.sha) + " v" + p.version + ", " + p.era + " API" + (p.pr ? ", #" + p.pr : ""),
+                    short(p.sha) + " " + p.release + ", " + p.era + " API" + (p.pr ? ", #" + p.pr : ""),
                     "simulated cost " + p.cycles.toLocaleString() + ", instructions " + p.instructions.toLocaleString(),
                     "Click for the commit" + (p.pr ? ", shift-click for #" + p.pr : "")
                   ];
@@ -443,7 +453,7 @@ function renderTable() {
     tr.append(
       cell(link(short(row.sha), repository + "/commit/" + row.sha), "mono"),
       cell(row.pr ? link(row.subject, repository + "/pull/" + row.pr) : row.subject),
-      cell(commit ? commit.version : "—")
+      cell(commit ? commit.release : "—")
     );
     if (failure) {
       const details = document.createElement("details");
@@ -564,12 +574,12 @@ td summary { cursor: pointer; }
 /** The history page: the data inline, and charts drawn in the browser. */
 export function pageOf(
   points: Point[],
-  { failures, releases, repository }: { failures: Failure[]; releases: { tag: string; position: number }[]; repository: string }
+  { failures, releases, repository }: { failures: Failure[]; releases: ReleaseTag[]; repository: string }
 ): string {
   const inOrder = ordered(points);
   const data = {
-    charts: chartsOf(inOrder),
-    changes: changesOf(inOrder),
+    charts: chartsOf(inOrder, releases),
+    changes: changesOf(inOrder, releases),
     failures,
     markers: markersOf(inOrder),
     commits: inOrder.map(({ commit: { sha, era, pr } }) => ({ sha, era, ...(pr && { pr }) })),
@@ -611,7 +621,7 @@ export function pageOf(
     <p class="explain">Newest first. Changes are from the last commit before it with a point, skipping any whose simulation failed, over the scenarios shown that have a result at both.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Commit</th><th>Subject</th><th>Version</th><th class="num">Median</th><th class="num">Lowest</th><th class="num">Highest</th><th>Largest move</th></tr></thead>
+        <thead><tr><th>Commit</th><th>Subject</th><th>Release</th><th class="num">Median</th><th class="num">Lowest</th><th class="num">Highest</th><th>Largest move</th></tr></thead>
         <tbody id="commit-rows"></tbody>
       </table>
     </div>

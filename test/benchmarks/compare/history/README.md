@@ -38,7 +38,7 @@ A scenario (chunk size) filter applies to every view:
 - **Cost of each subject over time**: a chart per subject, grouped by adapter, a line per scenario relative to a chosen release.
 - **Every commit measured**: a table, newest first, with each point's median, lowest and highest change and the scenario that moved most, and a row for each commit whose simulation failed, with its error.
 
-Shaded bands mark the API eras, where a break is expected, and dashed lines a change of image, labelled with its Node and valgrind. Tooltips give the commit, its version, API era and PR. Clicking a point opens its commit, and shift-clicking its PR.
+Shaded bands mark the API eras, where a break is expected, and dashed lines a change of image, labelled with its Node and valgrind. Tooltips give the commit, the release that first shipped it (or `unreleased`), its API era and PR. Clicking a point opens its commit, and shift-clicking its PR.
 
 ## Running it locally
 
