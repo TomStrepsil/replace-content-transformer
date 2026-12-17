@@ -41,6 +41,11 @@ function point(
   };
 }
 
+const releases = [
+  { tag: "v2.0.0", position: 6 },
+  { tag: "v1.0.0", position: 3 }
+];
+
 describe("eraOfCommit", () => {
   let repo: string;
   const git = (...args: string[]) =>
@@ -171,6 +176,13 @@ describe("chartsOf", () => {
 
     expect(chartsOf(points, [])[0].gaps).toEqual([{ sha: "b", position: 2, scenario: "64 B chunks", reason: "on the base: wrong output" }]);
   });
+
+  it("labels each point with the release that first shipped it", () => {
+    const subject = "api/regex/node-transform/serial";
+    const points = [point("a", 1, { results: [result(subject)] }), point("b", 5, { results: [result(subject)] }), point("c", 7, { results: [result(subject)] })];
+
+    expect(chartsOf(points, releases)[0].series[0].points.map(({ release }) => release)).toEqual(["v1.0.0", "v2.0.0", "unreleased"]);
+  });
 });
 
 describe("changesOf", () => {
@@ -193,14 +205,15 @@ describe("changesOf", () => {
       { uncompared: "image", changes: [] }
     ]);
   });
+
+  it("labels each commit with the release that first shipped it", () => {
+    const points = [point("a", 1), point("b", 5), point("c", 7)];
+
+    expect(changesOf(points, releases).map(({ release }) => release)).toEqual(["v1.0.0", "v2.0.0", "unreleased"]);
+  });
 });
 
 describe("releaseOf", () => {
-  const releases = [
-    { tag: "v2.0.0", position: 6 },
-    { tag: "v1.0.0", position: 3 }
-  ];
-
   it.each([
     [1, "v1.0.0"],
     [3, "v1.0.0"],
