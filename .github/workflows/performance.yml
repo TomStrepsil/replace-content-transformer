@@ -57,20 +57,6 @@ jobs:
         if: steps.changes.outputs.src == 'true'
         uses: ./.github/actions/setup-node
 
-      - name: Setup Bun
-        if: steps.changes.outputs.src == 'true'
-        continue-on-error: true
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .tool-versions
-
-      - name: Setup Deno
-        if: steps.changes.outputs.src == 'true'
-        continue-on-error: true
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version-file: .tool-versions
-
       - name: Restore the simulation image
         if: steps.changes.outputs.src == 'true'
         id: image
@@ -88,6 +74,7 @@ jobs:
         run: >-
           corepack npm run bench:compare --
           "$(git rev-parse HEAD^1)"
+          --runtimes node
           --json performance/report.json
           --markdown performance/report.md
           --html performance/report.html
@@ -174,6 +161,72 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR: ${{ github.event.pull_request.number }}
+
+  wall-clock:
+    name: Bun and Deno, by wall clock
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    concurrency:
+      group: ${{ github.run_attempt == '1' && format('wall-clock-{0}', github.ref) || format('wall-clock-rerun-{0}', github.run_id) }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Check for changes to src/
+        id: changes
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- src; then
+            echo "src=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "src=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node
+        if: steps.changes.outputs.src == 'true'
+        uses: ./.github/actions/setup-node
+
+      - name: Setup Bun
+        if: steps.changes.outputs.src == 'true'
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .tool-versions
+
+      - name: Setup Deno
+        if: steps.changes.outputs.src == 'true'
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .tool-versions
+
+      - name: Compare with the base
+        if: steps.changes.outputs.src == 'true'
+        run: >-
+          corepack npm run bench:compare --
+          "$(git rev-parse HEAD^1)"
+          --runtimes bun,deno
+          --json wall-clock/report.json
+          --markdown wall-clock/report.md
+          --html wall-clock/report.html
+
+      - name: Report the regressions
+        if: steps.changes.outputs.src == 'true'
+        run: corepack npm run bench:gate -- wall-clock/report.json --report-only --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wall-clock-report
+          path: wall-clock
+          if-no-files-found: ignore
+          overwrite: true
 
   simulation-image:
     name: Simulation image
