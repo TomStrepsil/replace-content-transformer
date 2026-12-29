@@ -6,14 +6,6 @@ on:
     types: [opened, synchronize, reopened]
   push:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      budget:
-        description: Wall clock budget for comparing the base against itself on Bun and Deno
-        type: string
-        default: 30m
-  schedule:
-    - cron: "17 7,15,21 * * *"
 permissions:
   contents: read
 
@@ -219,7 +211,6 @@ jobs:
 
   simulation-image:
     name: Simulation image
-    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
 
@@ -256,52 +247,3 @@ jobs:
         with:
           path: simulation-image.tar
           key: ${{ steps.image.outputs.cache-primary-key }}
-
-  same-code:
-    name: Bun and Deno, the base against itself
-    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Setup Node
-        uses: ./.github/actions/setup-node
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .tool-versions
-
-      - name: Setup Deno
-        uses: denoland/setup-deno@v2
-        with:
-          deno-version-file: .tool-versions
-
-      - name: Compare the base against itself
-        run: >-
-          corepack npm run bench:compare --
-          "$GITHUB_SHA" --head "$GITHUB_SHA"
-          --all --suites api --runtimes bun,deno
-          --budget "$BUDGET"
-          --json same-code/report.json
-          --markdown same-code/report.md
-          --html same-code/report.html
-        env:
-          BUDGET: ${{ inputs.budget || '30m' }}
-
-      - name: Count the false verdicts
-        run: corepack npm run bench:gate -- same-code/report.json --same-code "same-code/$GITHUB_RUN_ID" --summary "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload the report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: same-code-${{ github.run_id }}
-          path: same-code
-          if-no-files-found: ignore

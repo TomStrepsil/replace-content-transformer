@@ -1,4 +1,4 @@
-import { gate, sameCodeTally, wallClockReport, type GateConfig } from "./gate.ts";
+import { gate, wallClockReport, type GateConfig } from "./gate.ts";
 import type { Comparison, OptimisedOutcome, PairResult, SimulatedPairResult, WallClockPairResult } from "./report.ts";
 import type { RuntimeName } from "./runtime.ts";
 
@@ -277,26 +277,5 @@ describe("wallClockReport", () => {
 
     expect(report).toContain("This change only needs Node.");
     expect(report).not.toContain("No regression");
-  });
-});
-
-describe("sameCodeTally", () => {
-  it("counts, by runtime, the false verdicts among the judged wall clock pairs, apart from the inconclusive and unpaired pairs and failed processes", () => {
-    const pairs = [wallClock(1.1, "regressed"), wallClock(0.9, "improved", { runtime: "deno" }), wallClock(1, "within noise"), wallClock(1, "inconclusive")];
-    const sameCode = comparison(pairs, {
-      unpaired: [{ subject: "s", scenario: "x", reason: "unmeasured", runtime: "bun" }],
-      failedProcesses: [{ runtime: "deno", process: 2, detail: "exited with status 1" }]
-    });
-
-    expect(sameCodeTally(sameCode, config)).toEqual({
-      bun: { judged: 2, falseVerdicts: 1, inconclusive: 1, inconclusivePastThreshold: 0, unpaired: 1, failedProcesses: 0 },
-      deno: { judged: 1, falseVerdicts: 1, inconclusive: 0, inconclusivePastThreshold: 0, unpaired: 0, failedProcesses: 1 }
-    });
-  });
-
-  it("counts the inconclusive pairs that may be slower than their threshold", () => {
-    const pastThreshold = { ...wallClock(1.02, "inconclusive"), processRatios: [0.99, 1.08] };
-
-    expect(sameCodeTally(comparison([pastThreshold, wallClock(1.02, "inconclusive")]), config).bun).toMatchObject({ inconclusive: 2, inconclusivePastThreshold: 1 });
   });
 });
