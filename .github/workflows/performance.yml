@@ -22,6 +22,7 @@ jobs:
     name: Changes to src/
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 1
     outputs:
       src: ${{ steps.changes.outputs.src }}
 
