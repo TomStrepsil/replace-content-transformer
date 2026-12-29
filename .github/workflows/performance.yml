@@ -18,14 +18,10 @@ permissions:
   contents: read
 
 jobs:
-  measure:
-    name: Performance measurement
+  changes:
+    name: Changes to src/
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 150
-    concurrency:
-      group: ${{ github.run_attempt == '1' && format('performance-{0}', github.ref) || format('performance-rerun-{0}', github.run_id) }}
-      cancel-in-progress: true
     outputs:
       src: ${{ steps.changes.outputs.src }}
 
@@ -41,12 +37,29 @@ jobs:
         run: |
           if git diff --quiet HEAD^1 HEAD -- src; then
             echo "src=false" >> "$GITHUB_OUTPUT"
+            echo "No change to \`src/\`, so nothing to measure." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "src=true" >> "$GITHUB_OUTPUT"
           fi
 
+  measure:
+    name: Performance measurement
+    needs: changes
+    if: needs.changes.outputs.src == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    concurrency:
+      group: ${{ github.run_attempt == '1' && format('performance-{0}', github.ref) || format('performance-rerun-{0}', github.run_id) }}
+      cancel-in-progress: true
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
       - name: Read the base's gate
-        if: steps.changes.outputs.src == 'true'
         run: |
           mkdir -p performance
           if ! git show HEAD^1:test/benchmarks/compare/gate.json > performance/gate.json 2> /dev/null; then
@@ -54,11 +67,9 @@ jobs:
           fi
 
       - name: Setup Node
-        if: steps.changes.outputs.src == 'true'
         uses: ./.github/actions/setup-node
 
       - name: Restore the simulation image
-        if: steps.changes.outputs.src == 'true'
         id: image
         uses: actions/cache/restore@v6
         with:
@@ -70,7 +81,6 @@ jobs:
         run: docker load --input simulation-image.tar
 
       - name: Compare with the base
-        if: steps.changes.outputs.src == 'true'
         run: >-
           corepack npm run bench:compare --
           "$(git rev-parse HEAD^1)"
@@ -80,11 +90,11 @@ jobs:
           --html performance/report.html
 
       - name: Save the simulation image
-        if: steps.changes.outputs.src == 'true' && steps.image.outputs.cache-hit != 'true' && !cancelled()
+        if: steps.image.outputs.cache-hit != 'true' && !cancelled()
         run: docker save --output simulation-image.tar bench-compare-simulation || true
 
       - name: Cache the simulation image
-        if: steps.changes.outputs.src == 'true' && steps.image.outputs.cache-hit != 'true' && hashFiles('simulation-image.tar') != ''
+        if: steps.image.outputs.cache-hit != 'true' && hashFiles('simulation-image.tar') != ''
         uses: actions/cache/save@v6
         with:
           path: simulation-image.tar
@@ -101,8 +111,8 @@ jobs:
 
   performance:
     name: Performance
-    needs: measure
-    if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+    needs: [changes, measure]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && needs.changes.outputs.src != 'false' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     permissions:
@@ -112,31 +122,23 @@ jobs:
 
     steps:
       - name: Check the measurement finished
-        id: measured
         run: |
           if [ "$RESULT" != success ]; then
-            echo "❌ \`bench:compare\` didn't finish, so the gate couldn't run. See the measurement job's log." >> "$GITHUB_STEP_SUMMARY"
+            echo "❌ \`bench:compare\` didn't finish, so the gate couldn't run. See the log of the job that failed." >> "$GITHUB_STEP_SUMMARY"
             exit 1
-          fi
-          if [ "$SRC" != true ]; then
-            echo "No change to \`src/\`, so nothing to measure." >> "$GITHUB_STEP_SUMMARY"
           fi
         env:
           RESULT: ${{ needs.measure.result }}
-          SRC: ${{ needs.measure.outputs.src }}
 
       - name: Checkout code
-        if: needs.measure.outputs.src == 'true'
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Setup Node
-        if: needs.measure.outputs.src == 'true'
         uses: ./.github/actions/setup-node
 
       - name: Download the report
-        if: needs.measure.outputs.src == 'true'
         uses: actions/download-artifact@v8
         with:
           name: performance-report
@@ -145,7 +147,6 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Apply the base's gate
-        if: needs.measure.outputs.src == 'true'
         run: |
           set -o pipefail
           accepted=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" \
@@ -164,7 +165,8 @@ jobs:
 
   wall-clock:
     name: Bun and Deno, by wall clock
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: needs.changes.outputs.src == 'true'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     concurrency:
@@ -178,35 +180,22 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Check for changes to src/
-        id: changes
-        run: |
-          if git diff --quiet HEAD^1 HEAD -- src; then
-            echo "src=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "src=true" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Setup Node
-        if: steps.changes.outputs.src == 'true'
         uses: ./.github/actions/setup-node
 
       - name: Setup Bun
-        if: steps.changes.outputs.src == 'true'
         continue-on-error: true
         uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .tool-versions
 
       - name: Setup Deno
-        if: steps.changes.outputs.src == 'true'
         continue-on-error: true
         uses: denoland/setup-deno@v2
         with:
           deno-version-file: .tool-versions
 
       - name: Compare with the base
-        if: steps.changes.outputs.src == 'true'
         run: >-
           corepack npm run bench:compare --
           "$(git rev-parse HEAD^1)"
@@ -216,7 +205,6 @@ jobs:
           --html wall-clock/report.html
 
       - name: Report the regressions
-        if: steps.changes.outputs.src == 'true'
         run: corepack npm run bench:gate -- wall-clock/report.json --report-only --summary "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the report
