@@ -52,12 +52,6 @@ const wallClockRegressions = (comparison: Comparison, config: GateConfig) =>
     .filter((pair): pair is WallClockPairResult => pair.method === "wall clock" && pair.runtime !== "node" && wallClockRegressed(pair, config))
     .toSorted((x, y) => y.ratio.estimate - x.ratio.estimate);
 
-const slowestPlausible = (pair: WallClockPairResult) => Math.max(pair.ratio.high, ...pair.processRatios);
-
-function mayHideWallClockRegression(pair: WallClockPairResult, config: GateConfig): boolean {
-  return pair.verdict === "inconclusive" && slowestPlausible(pair) - 1 > wallClockThreshold(pair, config);
-}
-
 const optimisedFailure = (pair: PairResult) => (pair.method === "simulation" && pair.optimised && "failure" in pair.optimised ? pair.optimised.failure : undefined);
 
 const OUTCOME_TEXT: Record<OptimisedOutcome, string> = { holds: "holds", reverses: "reverses it", "within noise": "is within its floor" };
@@ -161,41 +155,4 @@ export function wallClockReport(comparison: Comparison, config: GateConfig): str
   const verdict =
     regressions.length === 0 ? `No regression ${beyond}.` : `${regressions.length} regression(s) ${beyond}. They don't block:\n\n${regressions.map(lineFor).join("\n")}`;
   return `### Bun and Deno, by wall clock\n\n${comparison.nothingMeasured ? "" : `${verdict}\n\n`}${markdown(comparison)}`;
-}
-
-export interface SameCodeTally {
-  /** Wall clock pairs given a verdict other than inconclusive. */
-  judged: number;
-  /** Judged pairs classified improved or regressed, which is false when both sides are the same code. */
-  falseVerdicts: number;
-  inconclusive: number;
-  /** Inconclusive pairs that may be slower than their threshold. */
-  inconclusivePastThreshold: number;
-  unpaired: number;
-  failedProcesses: number;
-}
-
-/** What a comparison of the same code on both sides shows of wall clock's reliability, by runtime. */
-export function sameCodeTally(comparison: Comparison, config: GateConfig): Partial<Record<RuntimeName, SameCodeTally>> {
-  const tally: Partial<Record<RuntimeName, SameCodeTally>> = {};
-  const entryFor = (runtime: RuntimeName) =>
-    (tally[runtime] ??= { judged: 0, falseVerdicts: 0, inconclusive: 0, inconclusivePastThreshold: 0, unpaired: 0, failedProcesses: 0 });
-  for (const pair of comparison.pairs) {
-    if (pair.method !== "wall clock") continue;
-    const entry = entryFor(pair.runtime);
-    if (pair.verdict === "inconclusive") entry.inconclusive++;
-    else entry.judged++;
-    if (mayHideWallClockRegression(pair, config)) entry.inconclusivePastThreshold++;
-    if (pair.verdict === "regressed" || pair.verdict === "improved") entry.falseVerdicts++;
-  }
-  for (const { runtime } of comparison.unpaired) entryFor(runtime).unpaired++;
-  for (const { runtime } of comparison.failedProcesses) entryFor(runtime).failedProcesses++;
-  return tally;
-}
-
-export function describeSameCodeTally(
-  runtime: string,
-  { judged, falseVerdicts, inconclusive, inconclusivePastThreshold, unpaired, failedProcesses }: SameCodeTally
-): string {
-  return `${runtime}: ${falseVerdicts} false verdict(s) in ${judged} judged pair(s); ${inconclusive} inconclusive (${inconclusivePastThreshold} possibly past the threshold), ${unpaired} unpaired, ${failedProcesses} failed process(es)`;
 }
