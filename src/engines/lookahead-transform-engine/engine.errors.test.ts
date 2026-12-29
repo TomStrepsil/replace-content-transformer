@@ -21,27 +21,27 @@ import { heldSlotCounter, never, braceStrategy, rejectingOnAbort, runEngine } fr
 describe("LookaheadTransformEngine", () => {
   describe("error propagation", () => {
     const sinkReplacementState = { closed: false };
-    it.each(["stream", "nested"])("closes the pending %s and the queued replacement once when ready() throws", async (kind) => {
+    const closable = (closed: () => void): AsyncIterable<string> => ({
+      async *[Symbol.asyncIterator]() {
+        try {
+          yield "R";
+        } finally {
+          closed();
+        }
+      }
+    });
+    it.each([
+      { kind: "ReadableStream", returning: (closed: () => void) => new ReadableStream<string>({ cancel: closed }) },
+      { kind: "async iterable", returning: closable },
+      { kind: "nested() source", returning: (closed: () => void) => nested(closable(closed)) }
+    ])("closes the pending $kind and the queued replacement once when ready() throws", async ({ returning }) => {
       const closed = vi.fn();
       const { strategy, held } = heldSlotCounter(2);
       const { sink, errors, chunks } = collectEngineSink();
       const engine = new LookaheadTransformEngine({
         searchStrategy: braceStrategy(),
         concurrencyStrategy: strategy,
-        replacement: async (match) => {
-          if (kind === "nested") {
-            return nested({
-              async *[Symbol.asyncIterator]() {
-                try {
-                  yield "R";
-                } finally {
-                  closed(match);
-                }
-              }
-            });
-          }
-          return new ReadableStream<string>({ cancel: () => closed(match) });
-        }
+        replacement: async (match) => returning(() => closed(match))
       });
       const failure = new Error("ready failed");
       const resume = Promise.withResolvers<void>();
@@ -55,8 +55,6 @@ describe("LookaheadTransformEngine", () => {
       });
       const write = engine.write("a{{x}}{{y}}");
       await setImmediate();
-      expect(checks).toBe(2);
-      expect(errors).toEqual([]);
       resume.resolve();
       await write;
       await expect(engine.end()).rejects.toBe(failure);

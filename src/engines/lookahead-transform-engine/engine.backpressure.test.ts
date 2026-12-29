@@ -209,6 +209,18 @@ describe("LookaheadTransformEngine", () => {
         await engine.end();
       };
 
+      it("holds end() open while ready() is pending after trailing text", async () => {
+        const { engine, readToEnd } = pacedEngine();
+        const ended = vi.fn();
+
+        const transformed = transform(engine, "xx").then(ended);
+        await setImmediate();
+
+        expect(ended).not.toHaveBeenCalled();
+        readToEnd();
+        await transformed;
+      });
+
       it.each([1, 2])(
         "calls no replacement beyond those already called while ready() is pending (concurrency %i)",
         async (concurrency) => {
