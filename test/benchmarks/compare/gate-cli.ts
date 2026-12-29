@@ -3,17 +3,20 @@
  *   applies the performance gate to a `bench:compare` JSON report, appends the
  *   summary to `<file>` (such as `$GITHUB_STEP_SUMMARY`) or prints it, and
  *   exits non-zero when the gate fails.
+ * `npm run bench:gate -- <report.json> --report-only [--config <gate.json>] [--summary <file>]`
+ *   reports Bun's and Deno's wall clock regressions beyond the thresholds the
+ *   same way, without judging Node, and never fails.
  * `npm run bench:gate -- <report.json> --same-code <record.json> [--config <gate.json>] [--summary <file>]`
  *   counts the false verdicts, inconclusive pairs (and those possibly past
  *   the thresholds), unpaired pairs and failed processes of a comparison of
  *   the base against itself, and records them.
  * `npm run bench:gate -- --tally <directory>...`
- *   totals the recorded same-code runs, to decide whether Bun and Deno can block.
+ *   totals the recorded same-code runs, to show how noisy wall clock is.
  */
 import { appendFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { describeSameCodeTally, gate, sameCodeTally, type GateConfig, type SameCodeTally } from "./gate.ts";
+import { describeSameCodeTally, gate, sameCodeTally, wallClockReport, type GateConfig, type SameCodeTally } from "./gate.ts";
 import type { Comparison } from "./report.ts";
 
 const SOURCE_GATE_CONFIG = new URL("../../../../compare/gate.json", import.meta.url);
@@ -30,6 +33,7 @@ const { values, positionals } = parseArgs({
   options: {
     config: { type: "string" },
     accepted: { type: "boolean", default: false },
+    "report-only": { type: "boolean", default: false },
     summary: { type: "string" },
     "same-code": { type: "string" },
     tally: { type: "boolean", default: false }
@@ -75,6 +79,8 @@ if (values.tally) {
     writeFileSync(fromInvocation(values["same-code"].endsWith(SAME_CODE_RECORD) ? values["same-code"] : `${values["same-code"]}${SAME_CODE_RECORD}`), JSON.stringify(record, null, 2));
     const lines = Object.entries(tally).map(([runtime, counts]) => `- ${describeSameCodeTally(runtime, counts)}`);
     report(`### Performance gate: the base against itself\n\n${lines.length > 0 ? lines.join("\n") : "No pair was measured by wall clock."}\n`);
+  } else if (values["report-only"]) {
+    report(wallClockReport(comparison, config));
   } else {
     const { failed, summary } = gate(comparison, config, { accepted: values.accepted });
     report(summary);
