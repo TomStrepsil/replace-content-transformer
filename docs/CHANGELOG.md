@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `LookaheadTransformEngine` now closes the next replacement, including a `nested()` source, when a custom sink's `ready()` throws before emission
+
 ## [4.2.0] - 2026-12-16
 
 ### Changed
