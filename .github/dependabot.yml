@@ -13,6 +13,8 @@ updates:
       default-days: 7
     groups:
       weekly-batch:
-        group-by: dependency-name
+        update-types:
+          - "minor"
+          - "patch"
         patterns:
           - "*"
