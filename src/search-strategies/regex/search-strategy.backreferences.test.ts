@@ -160,50 +160,54 @@ describe("RegexSearchStrategy", () => {
       const pattern = /(\w+)-\1/;
       const word = "a".repeat(100);
       const haystack = `${word}-${word}`;
-      const backreferenceStart = word.length + 1;
 
-      function splitIntoBackreference(depth: number): string[] {
-        const at = backreferenceStart + depth;
-        return [haystack.slice(0, at), haystack.slice(at)];
-      }
-
-      function segmentsOf(strategy: RegexSearchStrategy, chunks: string[]) {
-        return collectCanonicalSearchStrategyResults(strategy, chunks).segments;
-      }
-
-      it("matches as unsplit when the chunk ends 64 characters into the backreference", () => {
-        expect(
-          segmentsOf(
-            new RegexSearchStrategy(pattern),
-            splitIntoBackreference(64)
-          )
-        ).toEqual([{ isMatch: true, text: haystack }]);
-      });
-
-      it("matches differently when the chunk ends 65 characters into it", () => {
-        const run = "a".repeat(65);
-        expect(
-          segmentsOf(
-            new RegexSearchStrategy(pattern),
-            splitIntoBackreference(65)
-          )
-        ).toEqual([
-          { isMatch: false, text: "a".repeat(35) },
-          { isMatch: true, text: `${run}-${run}` },
-          { isMatch: false, text: "a".repeat(35) }
-        ]);
-      });
-
-      it("matches as unsplit at every two-way split, given a PartialMatchRegExp with a larger longestPartial", () => {
+      it("matches as unsplit at every two-way split", () => {
         for (const chunks of everyTwoWaySplit(haystack)) {
-          const strategy = new RegexSearchStrategy(
-            new WithLongerPartials(pattern)
-          );
-          expect({ chunks, segments: segmentsOf(strategy, chunks) }).toEqual({
+          expect({
+            chunks,
+            segments: collectCanonicalSearchStrategyResults(
+              new RegexSearchStrategy(pattern),
+              chunks
+            ).segments
+          }).toEqual({
             chunks,
             segments: [{ isMatch: true, text: haystack }]
           });
         }
+      });
+    });
+
+    describe("a repeat that may run out of input more than 512 characters in", () => {
+      const pattern = /(.+)\1/;
+      const line = "-".repeat(600);
+      const haystack = `${line}\n${line}`;
+
+      it("throws a RangeError", () => {
+        expect(() =>
+          collectCanonicalSearchStrategyResults(
+            new RegexSearchStrategy(pattern),
+            [haystack]
+          )
+        ).toThrow(RangeError);
+      });
+
+      it.each([
+        ["a group capped at 513 characters", /(.{1,513})\1/],
+        [
+          "a PartialMatchRegExp with a larger longestPartial",
+          new WithLongerPartials(pattern)
+        ]
+      ])("matches given %s", (_label, needle) => {
+        expect(
+          collectCanonicalSearchStrategyResults(
+            new RegexSearchStrategy(needle),
+            [haystack]
+          ).segments
+        ).toEqual([
+          { isMatch: true, text: line },
+          { isMatch: false, text: "\n" },
+          { isMatch: true, text: line }
+        ]);
       });
     });
   });

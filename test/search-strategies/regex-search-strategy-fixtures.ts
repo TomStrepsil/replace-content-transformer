@@ -16,7 +16,7 @@ import {
 } from "../splits.js";
 
 export const WithLongerPartials = withModules(
-  backreferencesWith({ longestPartial: 256 })
+  backreferencesWith({ longestPartial: 1024 })
 );
 
 export function getValue(result: MatchResult<StreamRegexMatch>): string {

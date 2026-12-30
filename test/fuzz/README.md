@@ -28,7 +28,7 @@ Each property generates a stream as a list of chunks, so the haystack is their c
 
 Each strategy is also checked paused at every match (equal to an uninterrupted run) and stopped at any match (output equal to input).
 
-The regex patterns use literals, classes, groups, backreferences, alternation, greedy, lazy and nullable quantifiers, positive lookaheads, and the `s`, `u`, `i` and `d` flags. Boundary assertions, the `m` flag, lookbehinds and negative lookaheads are left out, as the strategy [doesn't support them](../../src/search-strategies/regex/README.md#limitations). The only backreference, `([ab])\1`, repeats one character, so no chunk can end further into a repeat than the 64 characters a backreference [can see](../../src/search-strategies/regex/README.md#️-backreferences). A backreference to a longer group would reach that gap, and would need to be declared as one (see [Findings](#findings)).
+The regex patterns use literals, classes, groups, backreferences, alternation, greedy, lazy and nullable quantifiers, positive lookaheads, and the `s`, `u`, `i` and `d` flags. Boundary assertions, the `m` flag, lookbehinds and negative lookaheads are left out, as the strategy [doesn't support them](../../src/search-strategies/regex/README.md#limitations). The only backreference, `([ab])\1`, repeats one character, so no search can throw for [too long a repeat](../../src/search-strategies/regex/README.md#️-backreferences). A backreference to a group that can capture more than 513 characters could, and would need to be declared as a gap (see [Findings](#findings)).
 
 ## Layout
 

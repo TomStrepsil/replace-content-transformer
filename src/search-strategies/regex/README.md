@@ -171,7 +171,7 @@ Output: "Hello " (non-match)
 Buffer: "PLACE"
 ```
 
-This is what makes the strategy chunk-invariant, except where a chunk ends more than 64 characters into the text a backreference repeats (see [Backreferences](#️-backreferences)). The same rule covers three hazards that look distinct but are the same question — _does the partial match run into the edge?_
+This is what makes the strategy chunk-invariant, though a search can throw on a long enough repeat (see [Backreferences](#️-backreferences)). The same rule covers three hazards that look distinct but are the same question — _does the partial match run into the edge?_
 
 ```
 Pattern: /foo.?bar|o/          "x fooXbar"
@@ -390,22 +390,26 @@ Backreferences are supported, including across chunk boundaries: [`regex-partial
 
 That comes with caveats for streaming use:
 
-- **Not chunk-invariant where a chunk ends more than 64 characters into the text a backreference repeats.** `regex-partial-match` lets a backreference run out of input only within the first 64 characters of its capture (its `longestPartial`), which bounds the work a failing backreference does. The limit applies to each backreference (`\1`, `\k<name>`) on its own, counting how far a chunk ends into the text that backreference repeats. It doesn't limit the length of a match, or of the group it captures, which can each be split anywhere. Where a chunk ends further in than that, the candidate isn't held for the next chunk, so the match can differ from the unsplit one. `/(\w+)-\1/` over a 100-character word of `a`s, a `-` and the word again matches all 201 characters unsplit, and wherever a chunk ends up to 64 characters into the second word. Split 65 characters in, it yields 35 characters of text, a 131-character match and 35 more characters of text; 79 characters in, 21 characters of text, a 159-character match and 21 more. Under [`maxBufferLength`](#️-unbounded-quantifiers), the end of a search window counts as a chunk end does, and a window ends up to `maxBufferLength + 1` code units past where the search starts, so one chunk can be affected too. At a limit of 201, the same input after 36 characters of other text yields 71 characters of text and a 131-character match, unsplit. A match whose backreferences each repeat no more than 64 characters, such as a quote character or a tag name, is never affected, at any `maxBufferLength`: no chunk or window can end further into such a repeat than a backreference can see.
+- **A long enough repeat can throw.** `regex-partial-match` can't always tell what a backreference matches where the input may run out more than 512 characters into the text it repeats. A search then throws a `RangeError`, which errors the stream, rather than give a wrong match. It takes a group that can capture the last 513 characters of the text searched, where those also occur earlier in it: `/(.+)\1/` throws over two lines of 600 dashes, even in one chunk, but not over two lines of 512. A backreference to a quote character or a tag name is never affected, however long the text between.
 - **Performance.** Constructing the partial-match regex is slightly more expensive than a native `RegExp`. A backreference that fails reads up to `longestPartial` characters ahead before giving up, so on long input where backreferences often fail, `exec()` can cost several times the native pattern.
 
 > [!TIP]
-> To hold a backreference across chunks further into its capture, build a `PartialMatchRegExp` with a larger `longestPartial` and pass it to `RegexSearchStrategy`, which uses a `PartialMatchRegExp` it is given as it is. The work a failing backreference does grows with the limit: in the slowest of upstream's [`longestPartial` benchmarks](https://github.com/TomStrepsil/regex-partial-match/blob/main/docs/modules/backreferences.md#️-longestpartial), about 9x the native pattern at 64 and 24x at 256. Size it to the longest text a backreference must repeat across a chunk boundary:
+> Any of these avoids the `RangeError`:
+>
+> - Cap the group at 513 characters or fewer, as in `/(.{1,513})\1/`.
+> - Set [`maxBufferLength`](#️-unbounded-quantifiers) to 512 or less, if no match needs to be longer.
+> - Build a `PartialMatchRegExp` with a `longestPartial` above 512, sized to the longest text a backreference must repeat, and pass it to `RegexSearchStrategy`, which uses a `PartialMatchRegExp` it is given as it is. The work a failing backreference does grows with it, as upstream's [`longestPartial` benchmarks](https://github.com/TomStrepsil/regex-partial-match/blob/main/docs/modules/backreferences.md#what-the-limit-costs) show.
 >
 > ```ts
 > import { withModules } from "regex-partial-match/core";
 > import { backreferencesWith } from "regex-partial-match/modules/backreferences";
 > import { RegexSearchStrategy } from "replace-content-transformer";
 >
-> const WithLongerPartials = withModules(backreferencesWith({ longestPartial: 256 }));
-> new RegexSearchStrategy(new WithLongerPartials(/(\w+)-\1/));
+> const WithLongerPartials = withModules(backreferencesWith({ longestPartial: 1024 }));
+> new RegexSearchStrategy(new WithLongerPartials(/(.+)\1/));
 > ```
 >
-> The instance is recognised only if it comes from the same installed copy of `regex-partial-match` as this package's. It is a peer dependency, so your import resolves to that copy, and a range incompatible with `^2.2.1` fails at install rather than installing a second copy. One from another copy, as `--legacy-peer-deps` can allow, is rebuilt with the default modules, losing its `longestPartial`, where `LeanRegexSearchStrategy` throws a `TypeError`.
+> The instance is recognised only if it comes from the same installed copy of `regex-partial-match` as this package's. It is a peer dependency, so your import resolves to that copy, and a range incompatible with `^2.2.3` fails at install rather than installing a second copy. One from another copy, as `--legacy-peer-deps` can allow, is rebuilt with the default modules, losing its `longestPartial`, where `LeanRegexSearchStrategy` throws a `TypeError`.
 
 ### ⚠️ Unbounded Quantifiers
 
