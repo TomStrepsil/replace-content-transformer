@@ -143,7 +143,7 @@
     "eslint-plugin-vitest-globals": "^1.6.1",
     "fast-check": "^4.11.0",
     "globals": "^17.4.0",
-    "lint-staged": "^16.4.0",
+    "lint-staged": "^17.7.1",
     "regex-partial-match": "^2.2.1",
     "rimraf": "^6.1.4",
     "simple-git-hooks": "^2.13.1",
