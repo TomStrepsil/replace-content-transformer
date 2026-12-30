@@ -9,7 +9,7 @@ rules:
 ignores:
   - rule: concurrency-limits
     file: .github/workflows/performance.yml
-    reason: the measurement job sets its own group, so a re-run of the gate is not cancelled by a newer push
+    reason: the measurement jobs set their own groups, so a re-run of the gate is not cancelled by a newer push
   - rule: concurrency-limits
     file: .github/workflows/performance-accepted.yml
     reason: the job sets its own group per pull request, so accepting one PR doesn't cancel another's

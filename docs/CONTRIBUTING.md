@@ -300,7 +300,7 @@ Beyond the unit tests, a change to how the package searches, buffers or streams 
 | Tool | When | What to do with it |
 | --- | --- | --- |
 | [`npm run bench:compare`](../test/benchmarks/compare/README.md) | Any PR that changes `src/` | Paste the summary it prints under **Performance** in the PR, and explain a regression beyond noise, or an improvement the PR claims |
-| [Performance gate](../test/benchmarks/compare/README.md#performance-gate) | Runs on every PR that changes `src/` | Fails on a regression beyond the thresholds in [`gate.json`](../test/benchmarks/compare/gate.json), on the runtimes that block. For a regression made on purpose, such as for a correctness fix, say why in the PR, and a maintainer can [accept it](../test/benchmarks/compare/README.md#performance-gate) |
+| [Performance gate](../test/benchmarks/compare/README.md#performance-gate) | Runs on every PR that changes `src/` | Fails on a Node regression beyond the threshold in [`gate.json`](../test/benchmarks/compare/gate.json), and reports those on Bun and Deno. For a regression made on purpose, such as for a correctness fix, say why in the PR, and a maintainer can [accept it](../test/benchmarks/compare/README.md#performance-gate) |
 | [`npm run test:fuzz`](../test/fuzz/README.md) | Before merging a strategy, engine, adapter or buffering change | Fix or triage what it records in `test/fuzz/findings/`: an `open` finding until fixed, then a named test, or an `inherent` one with its `why`. A new strategy gets its own property file |
 | [`npm run test:mutation`](#mutation-testing) | Any PR that changes `src/` | Kill each surviving mutant in the changed code with a test, or list it in the PR as equivalent, with why |
 

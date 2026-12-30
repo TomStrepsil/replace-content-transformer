@@ -1,9 +1,8 @@
-import { gate, sameCodeTally, type GateConfig } from "./gate.ts";
+import { gate, wallClockReport, type GateConfig } from "./gate.ts";
 import type { Comparison, OptimisedOutcome, PairResult, SimulatedPairResult, WallClockPairResult } from "./report.ts";
 import type { RuntimeName } from "./runtime.ts";
 
-const config: GateConfig = { simulationThreshold: 0.005, wallClock: { blocking: false, threshold: 0.05, shortStreamThreshold: 0.1 } };
-const blockingWallClock: GateConfig = { ...config, wallClock: { ...config.wallClock, blocking: true } };
+const config: GateConfig = { simulationThreshold: 0.005, wallClock: { threshold: 0.05, shortStreamThreshold: 0.1 } };
 const counts = { a: { outputChunks: 1, peakHeld: 0 }, b: { outputChunks: 1, peakHeld: 0 } };
 const exactly = (value: number) => ({ estimate: value, low: value, high: value });
 const steady = (ratio: number, outcome: OptimisedOutcome) => ({ ratio, outcome });
@@ -195,29 +194,14 @@ describe("gate", () => {
     );
   });
 
-  it("reports, without failing, a wall clock regression while wall clock doesn't block", () => {
+  it("reports, without failing, a wall clock regression beyond its threshold", () => {
     const result = gate(comparison([wallClock(1.2, "regressed")]), config, { accepted: false });
 
     expect(result.failed).toBe(false);
     expect(result.reported).toHaveLength(1);
   });
 
-  it("fails on a wall clock regression beyond its threshold, once wall clock blocks", () => {
-    expect(gate(comparison([wallClock(1.08, "regressed")]), blockingWallClock, { accepted: false }).failed).toBe(true);
-    expect(gate(comparison([wallClock(1.08, "regressed", { shortStream: true })]), blockingWallClock, { accepted: false }).failed).toBe(false);
-  });
-
-  it("fails closed, once wall clock blocks, on an inconclusive pair that may be slower than its threshold", () => {
-    const inconclusive = { ...wallClock(1.02, "inconclusive"), processRatios: [1, 1.07] };
-
-    expect(gate(comparison([inconclusive]), blockingWallClock, { accepted: true }).failed).toBe(true);
-  });
-
-  it("passes, once wall clock blocks, an inconclusive pair that can't be slower than its threshold", () => {
-    expect(gate(comparison([wallClock(1.02, "inconclusive")]), blockingWallClock, { accepted: false }).failed).toBe(false);
-  });
-
-  it("passes an inconclusive wall clock pair while wall clock doesn't block", () => {
+  it("passes an inconclusive wall clock pair that may be slower than its threshold", () => {
     const inconclusive = { ...wallClock(1.02, "inconclusive"), processRatios: [1, 1.07] };
 
     expect(gate(comparison([inconclusive]), config, { accepted: false }).failed).toBe(false);
@@ -236,7 +220,7 @@ describe("gate", () => {
     expect(result.failed).toBe(true);
   });
 
-  it("reports, without failing, a Bun pair it couldn't judge while wall clock doesn't block", () => {
+  it("reports, without failing, a Bun pair it couldn't judge", () => {
     expect(gate(comparison([], { unpaired: [{ subject: "s", scenario: "x", reason: "unmeasured", runtime: "bun" }] }), config, { accepted: false }).failed).toBe(false);
   });
 
@@ -265,23 +249,33 @@ describe("gate", () => {
   });
 });
 
-describe("sameCodeTally", () => {
-  it("counts, by runtime, the false verdicts among the judged wall clock pairs, apart from the inconclusive and unpaired pairs and failed processes", () => {
-    const pairs = [wallClock(1.1, "regressed"), wallClock(0.9, "improved", { runtime: "deno" }), wallClock(1, "within noise"), wallClock(1, "inconclusive")];
-    const sameCode = comparison(pairs, {
-      unpaired: [{ subject: "s", scenario: "x", reason: "unmeasured", runtime: "bun" }],
-      failedProcesses: [{ runtime: "deno", process: 2, detail: "exited with status 1" }]
-    });
+describe("wallClockReport", () => {
+  it("lists the regressions beyond their thresholds, slowest first", () => {
+    const pairs = [wallClock(1.08, "regressed"), wallClock(1.04, "regressed"), wallClock(1.08, "regressed", { shortStream: true }), wallClock(1.2, "regressed", { runtime: "deno" })];
+    const report = wallClockReport(comparison(pairs), config);
 
-    expect(sameCodeTally(sameCode, config)).toEqual({
-      bun: { judged: 2, falseVerdicts: 1, inconclusive: 1, inconclusivePastThreshold: 0, unpaired: 1, failedProcesses: 0 },
-      deno: { judged: 1, falseVerdicts: 1, inconclusive: 0, inconclusivePastThreshold: 0, unpaired: 0, failedProcesses: 1 }
-    });
+    expect(report.slice(0, report.indexOf("### Performance:"))).toBe(
+      [
+        "### Bun and Deno, by wall clock",
+        "",
+        "2 regression(s) beyond 5% (10% for short streams), clear of the A/A′ band. They don't block:",
+        "",
+        "- api/regex/web-text-transformer/serial, 64 B chunks, deno: 1.200x (1.190x–1.210x), by wall clock",
+        "- api/regex/web-text-transformer/serial, 64 B chunks, bun: 1.080x (1.070x–1.090x), by wall clock",
+        "",
+        ""
+      ].join("\n")
+    );
   });
 
-  it("counts the inconclusive pairs that may be slower than their threshold, which would fail the gate once wall clock blocks", () => {
-    const pastThreshold = { ...wallClock(1.02, "inconclusive"), processRatios: [0.99, 1.08] };
+  it("says when no regression is beyond its threshold", () => {
+    expect(wallClockReport(comparison([wallClock(1.04, "regressed")]), config)).toContain("No regression beyond 5% (10% for short streams)");
+  });
 
-    expect(sameCodeTally(comparison([pastThreshold, wallClock(1.02, "inconclusive")]), config).bun).toMatchObject({ inconclusive: 2, inconclusivePastThreshold: 1 });
+  it("gives the reason nothing was measured, without claiming there is no regression", () => {
+    const report = wallClockReport(comparison([], { nothingMeasured: "This change only needs Node." }), config);
+
+    expect(report).toContain("This change only needs Node.");
+    expect(report).not.toContain("No regression");
   });
 });

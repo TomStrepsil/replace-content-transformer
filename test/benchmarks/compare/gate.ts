@@ -4,8 +4,8 @@ import type { RuntimeName } from "./runtime.ts";
 export interface GateConfig {
   /** The largest simulated slowdown on Node a PR may make, as a fraction: with optimisation on, where a change was simulated with it on. */
   simulationThreshold: number;
-  /** Bun and Deno, by wall clock: reported only until `blocking`, and then held to these thresholds, clear of the A/A′ band. */
-  wallClock: { blocking: boolean; threshold: number; shortStreamThreshold: number };
+  /** The slowdowns on Bun and Deno, by wall clock, worth reporting when clear of the A/A′ band. They never block. */
+  wallClock: { threshold: number; shortStreamThreshold: number };
 }
 
 export interface GateResult {
@@ -16,7 +16,7 @@ export interface GateResult {
   improvedWithinOptimisedFloor: SimulatedPairResult[];
   /** Pairs that found no steady state with optimisation on, so were judged with it off. */
   unsteady: SimulatedPairResult[];
-  /** Wall clock regressions shown, but not blocking. */
+  /** Wall clock regressions beyond their thresholds, shown but not blocking. */
   reported: WallClockPairResult[];
   /** Why the gate couldn't judge everything it needed to. */
   unjudged: string[];
@@ -47,11 +47,10 @@ function wallClockRegressed(pair: WallClockPairResult, config: GateConfig): bool
   return pair.verdict === "regressed" && pair.ratio.estimate - 1 > wallClockThreshold(pair, config);
 }
 
-const slowestPlausible = (pair: WallClockPairResult) => Math.max(pair.ratio.high, ...pair.processRatios);
-
-function mayHideWallClockRegression(pair: WallClockPairResult, config: GateConfig): boolean {
-  return pair.verdict === "inconclusive" && slowestPlausible(pair) - 1 > wallClockThreshold(pair, config);
-}
+const wallClockRegressions = (comparison: Comparison, config: GateConfig) =>
+  comparison.pairs
+    .filter((pair): pair is WallClockPairResult => pair.method === "wall clock" && pair.runtime !== "node" && wallClockRegressed(pair, config))
+    .toSorted((x, y) => y.ratio.estimate - x.ratio.estimate);
 
 const optimisedFailure = (pair: PairResult) => (pair.method === "simulation" && pair.optimised && "failure" in pair.optimised ? pair.optimised.failure : undefined);
 
@@ -63,6 +62,9 @@ function optimisedText(optimised: SimulatedPairResult["optimised"]): string {
   if ("unsteady" in optimised) return `no steady state with optimisation on (${optimised.unsteady}), so judged with it off`;
   return `${times(optimised.ratio)} with optimisation on, which ${OUTCOME_TEXT[optimised.outcome]}`;
 }
+
+const beyondWallClockThresholds = ({ wallClock }: GateConfig) =>
+  `beyond ${percent(wallClock.threshold)} (${percent(wallClock.shortStreamThreshold)} for short streams), clear of the A/A′ band`;
 
 function lineFor(pair: PairResult): string {
   const where = `${pair.subject}, ${pair.scenario}, ${pair.runtime}`;
@@ -76,34 +78,21 @@ function lineFor(pair: PairResult): string {
  * simulated with it on or found no steady state there, unless optimisation off
  * measures it as an improvement and on puts it within the optimised floor, and
  * on anything Node couldn't be judged on. Bun and Deno, by wall clock, only
- * report until `wallClock.blocking`, when they are held to their own
- * thresholds, and an inconclusive pair that may exceed them is unjudged. A PR
- * that accepts its regressions passes, with them listed, but nothing passes
- * unjudged.
+ * report. A PR that accepts its regressions passes, with them listed, but
+ * nothing passes unjudged.
  */
 export function gate(comparison: Comparison, config: GateConfig, { accepted }: { accepted: boolean }): GateResult & { summary: string } {
-  const blocks = (runtime: RuntimeName) => runtime === "node" || config.wallClock.blocking;
-  const wallClockRegressions = comparison.pairs.filter(
-    (pair): pair is WallClockPairResult => pair.method === "wall clock" && pair.runtime !== "node" && wallClockRegressed(pair, config)
-  );
+  const blocks = (runtime: RuntimeName) => runtime === "node";
   const simulatedSlower = comparison.pairs.filter((pair): pair is SimulatedPairResult => pair.method === "simulation" && slowerThanThreshold(pair, config));
   const improvedWithinOptimisedFloor = simulatedSlower.filter(improvesWithinOptimisedFloor);
   const unsteady = comparison.pairs.filter(isUnsteady);
-  const blocking = [
-    ...simulatedSlower.filter((pair) => !improvesWithinOptimisedFloor(pair)),
-    ...(config.wallClock.blocking ? wallClockRegressions : [])
-  ].toSorted((x, y) => y.ratio.estimate - x.ratio.estimate);
-  const reported = config.wallClock.blocking ? [] : wallClockRegressions;
+  const blocking = simulatedSlower.filter((pair) => !improvesWithinOptimisedFloor(pair)).toSorted((x, y) => y.ratio.estimate - x.ratio.estimate);
+  const reported = wallClockRegressions(comparison, config);
 
   const unjudged = [
     ...comparison.notInstalled.filter(blocks).map((runtime) => `${runtime} isn't installed, so wasn't measured`),
     ...(comparison.pairs.some((pair) => pair.runtime === "node" && pair.method === "wall clock")
       ? ["Node was measured by wall clock, not simulation, so its figures can't be relied on"]
-      : []),
-    ...(config.wallClock.blocking
-      ? comparison.pairs
-          .filter((pair): pair is WallClockPairResult => pair.method === "wall clock" && pair.runtime !== "node" && mayHideWallClockRegression(pair, config))
-          .map((pair) => `${pair.subject}, ${pair.scenario}, ${pair.runtime}: inconclusive, and possibly as slow as ${times(slowestPlausible(pair))}`)
       : []),
     ...comparison.pairs.flatMap((pair) => {
       const failure = optimisedFailure(pair);
@@ -151,12 +140,7 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
     );
   }
   if (reported.length > 0) {
-    lines.push(
-      "",
-      `Bun and Deno, by wall clock, don't block yet. ${reported.length} regression(s) beyond ${percent(config.wallClock.threshold)} (${percent(config.wallClock.shortStreamThreshold)} for short streams), clear of the A/A′ band:`,
-      "",
-      ...reported.map(lineFor)
-    );
+    lines.push("", `Bun and Deno, by wall clock, don't block. ${reported.length} regression(s) ${beyondWallClockThresholds(config)}:`, "", ...reported.map(lineFor));
   }
   if (unjudged.length > 0) {
     lines.push("", `❌ The gate couldn't judge everything, so it fails:`, "", ...unjudged.map((reason) => `- ${reason}`));
@@ -164,39 +148,11 @@ export function gate(comparison: Comparison, config: GateConfig, { accepted }: {
   return { failed, blocking, improvedWithinOptimisedFloor, unsteady, reported, unjudged, summary: `${lines.join("\n")}\n\n${markdown(comparison)}` };
 }
 
-export interface SameCodeTally {
-  /** Wall clock pairs given a verdict other than inconclusive. */
-  judged: number;
-  /** Judged pairs classified improved or regressed, which is false when both sides are the same code. */
-  falseVerdicts: number;
-  inconclusive: number;
-  /** Inconclusive pairs that may be slower than their threshold, which the gate counts as unjudged once wall clock blocks. */
-  inconclusivePastThreshold: number;
-  unpaired: number;
-  failedProcesses: number;
-}
-
-/** What a comparison of the same code on both sides shows of wall clock's reliability, by runtime. */
-export function sameCodeTally(comparison: Comparison, config: GateConfig): Partial<Record<RuntimeName, SameCodeTally>> {
-  const tally: Partial<Record<RuntimeName, SameCodeTally>> = {};
-  const entryFor = (runtime: RuntimeName) =>
-    (tally[runtime] ??= { judged: 0, falseVerdicts: 0, inconclusive: 0, inconclusivePastThreshold: 0, unpaired: 0, failedProcesses: 0 });
-  for (const pair of comparison.pairs) {
-    if (pair.method !== "wall clock") continue;
-    const entry = entryFor(pair.runtime);
-    if (pair.verdict === "inconclusive") entry.inconclusive++;
-    else entry.judged++;
-    if (mayHideWallClockRegression(pair, config)) entry.inconclusivePastThreshold++;
-    if (pair.verdict === "regressed" || pair.verdict === "improved") entry.falseVerdicts++;
-  }
-  for (const { runtime } of comparison.unpaired) entryFor(runtime).unpaired++;
-  for (const { runtime } of comparison.failedProcesses) entryFor(runtime).failedProcesses++;
-  return tally;
-}
-
-export function describeSameCodeTally(
-  runtime: string,
-  { judged, falseVerdicts, inconclusive, inconclusivePastThreshold, unpaired, failedProcesses }: SameCodeTally
-): string {
-  return `${runtime}: ${falseVerdicts} false verdict(s) in ${judged} judged pair(s); ${inconclusive} inconclusive (${inconclusivePastThreshold} possibly past the threshold), ${unpaired} unpaired, ${failedProcesses} failed process(es)`;
+/** Bun's and Deno's wall clock regressions beyond their thresholds, above the `bench:compare` summary. None of them fails a PR. */
+export function wallClockReport(comparison: Comparison, config: GateConfig): string {
+  const regressions = wallClockRegressions(comparison, config);
+  const beyond = beyondWallClockThresholds(config);
+  const verdict =
+    regressions.length === 0 ? `No regression ${beyond}.` : `${regressions.length} regression(s) ${beyond}. They don't block:\n\n${regressions.map(lineFor).join("\n")}`;
+  return `### Bun and Deno, by wall clock\n\n${comparison.nothingMeasured ? "" : `${verdict}\n\n`}${markdown(comparison)}`;
 }
