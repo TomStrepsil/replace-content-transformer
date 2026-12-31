@@ -4,15 +4,15 @@
     "npm:@arethetypeswrong/cli@~0.18.5": "0.18.5",
     "npm:@codspeed/core@6.1.1": "6.1.1",
     "npm:@eslint/js@^10.0.1": "10.0.1_eslint@10.15.0",
-    "npm:@fast-check/vitest@0.6": "0.6.0_vitest@5.0.4_tsx@4.23.18",
-    "npm:@stryker-mutator/core@^10.1.1": "10.1.1_@types+node@25.7.0",
-    "npm:@stryker-mutator/vitest-runner@^10.1.1": "10.1.1_@stryker-mutator+core@10.1.1_vitest@5.0.4_tsx@4.23.18",
+    "npm:@fast-check/vitest@0.6": "0.6.0_vitest@5.0.4__@types+node@26.6.12__@vitest+coverage-v8@5.0.4_@types+node@26.6.12",
+    "npm:@stryker-mutator/core@^10.1.1": "10.1.1_@types+node@26.6.12",
+    "npm:@stryker-mutator/vitest-runner@^10.1.1": "10.1.1_@stryker-mutator+core@10.1.1__@types+node@26.6.12_vitest@5.0.4__@types+node@26.6.12__@vitest+coverage-v8@5.0.4_@types+node@26.6.12",
     "npm:@types/bun@^1.4.4": "1.4.4",
     "npm:@types/deno@^2.5.0": "2.5.0",
-    "npm:@types/node@^25.7.0": "25.7.0",
+    "npm:@types/node@^26.6.12": "26.6.12",
     "npm:@typescript-eslint/eslint-plugin@^8.58.0": "8.74.0_@typescript-eslint+parser@8.74.0_eslint@10.15.0_typescript@6.0.2",
     "npm:@typescript-eslint/parser@^8.58.0": "8.74.0_eslint@10.15.0_typescript@6.0.2",
-    "npm:@vitest/coverage-v8@^5.0.4": "5.0.4_vitest@5.0.4_@types+node@25.7.0_vite@8.3.4",
+    "npm:@vitest/coverage-v8@^5.0.4": "5.0.4_vitest@5.0.4_@types+node@26.6.12_vite@8.3.4__@types+node@25.7.0__tsx@4.23.18",
     "npm:clean-pkg-json@2": "2.0.0",
     "npm:eslint-plugin-vitest-globals@^1.6.1": "1.6.1",
     "npm:eslint@^10.15.0": "10.15.0",
@@ -26,7 +26,7 @@
     "npm:simple-git-hooks@^2.13.1": "2.13.1",
     "npm:tsx@^4.23.16": "4.23.18",
     "npm:typescript@^6.0.2": "6.0.2",
-    "npm:vitest@^5.0.4": "5.0.4_@types+node@25.7.0_@vitest+coverage-v8@5.0.4_tsx@4.23.18"
+    "npm:vitest@^5.0.4": "5.0.4_@types+node@26.6.12_@vitest+coverage-v8@5.0.4"
   },
   "npm": {
     "@andrewbranch/untar.js@1.0.4": {
@@ -878,7 +878,7 @@
         "levn"
       ]
     },
-    "@fast-check/vitest@0.6.0_vitest@5.0.4_tsx@4.23.18": {
+    "@fast-check/vitest@0.6.0_vitest@5.0.4__@types+node@26.6.12__@vitest+coverage-v8@5.0.4_@types+node@26.6.12": {
       "integrity": "sha512-X3A1Ndio77TDU/pktvFFLVVDbrBoRVcgt6bPDsVOOYVqXxBjxvI4VKy8MgSUn4PJzikvRb8LM3IAlbiqpNMfCQ==",
       "dependencies": [
         "fast-check",
@@ -911,7 +911,7 @@
     "@inquirer/ansi@2.1.1": {
       "integrity": "sha512-WwCc5T9554vU/M3W6mztOJvZK/5RgMwQsGlSZSZpKA/H2IfsTWIPdn1WiS8+HHjhe3H0IsmQCXUlDbvGM6vvuA=="
     },
-    "@inquirer/checkbox@5.3.1_@types+node@25.7.0": {
+    "@inquirer/checkbox@5.3.1_@types+node@26.6.12": {
       "integrity": "sha512-AWb8O1kl/olRQt0fReEIlu8iCn8qaQ0OEIffeFsMrfhIlVSz/ud1EeeBhWnm057xhRqD+kYVD7Fk2X9Bk/oW6w==",
       "dependencies": [
         "@inquirer/ansi",
@@ -924,7 +924,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/confirm@6.4.1_@types+node@25.7.0": {
+    "@inquirer/confirm@6.4.1_@types+node@26.6.12": {
       "integrity": "sha512-ZLvGnS/+OtditM3RxULWDI3FVl3lR8mvh1ljZ8GCK8XKyfjI6Fq+ni6/2gbbH6n3gj6tinfNbE3QPplZ/xNVtQ==",
       "dependencies": [
         "@inquirer/core",
@@ -935,7 +935,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/core@12.1.1_@types+node@25.7.0": {
+    "@inquirer/core@12.1.1_@types+node@26.6.12": {
       "integrity": "sha512-JrVSjoB/+B4le+A/0GyZGv/oIK30KgGNUA0eVtEMNQLUmdpizfyXM0zglUZnwTtHLjpKGRlU/q6Iv5z2GYQw9w==",
       "dependencies": [
         "@inquirer/ansi",
@@ -952,7 +952,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/editor@5.5.0_@types+node@25.7.0": {
+    "@inquirer/editor@5.5.0_@types+node@26.6.12": {
       "integrity": "sha512-g6wUVWLXDkW7/M+Jm82vMfPHEeZpJB2ltuSTZ/1Ovs/+h5eY65Bey91ZFoaVXaSKD0l+Sf4WCm/8km/e7oe7dg==",
       "dependencies": [
         "@inquirer/core",
@@ -964,7 +964,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/expand@5.2.1_@types+node@25.7.0": {
+    "@inquirer/expand@5.2.1_@types+node@26.6.12": {
       "integrity": "sha512-PPHYJokseQ7RQoAZ8fVh3gL7jD+lhQ6O5ikQXNTPtpxwprsoGNocJIPt+GTLJL3reTqhkJEsIsZeTTcvdNDFzg==",
       "dependencies": [
         "@inquirer/core",
@@ -975,7 +975,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/external-editor@3.1.1_@types+node@25.7.0": {
+    "@inquirer/external-editor@3.1.1_@types+node@26.6.12": {
       "integrity": "sha512-XMDPBC6m7/3ZfeRrzgfz86pkyGcUAxHpsPEk2PumQ7Dfzh8EwV9VywkK1D+bFytxFHzQBTRF6O2HlhdSWwwqmA==",
       "dependencies": [
         "@types/node",
@@ -989,7 +989,7 @@
     "@inquirer/figures@2.1.1": {
       "integrity": "sha512-63AOoKi9Wlsd1G+X5dKRg15GzN/WIEf0VghxHkcVn9JswideMlwq40qJMAO3II6JyhpDZPmi3CmVKjwOSYBAmA=="
     },
-    "@inquirer/input@5.2.1_@types+node@25.7.0": {
+    "@inquirer/input@5.2.1_@types+node@26.6.12": {
       "integrity": "sha512-HvxWvTZ+Yn7Ad0HJ6C4ajlLWL+cEIPMPjwkcqythTxu4nxwvFSNkEpBQJbnhSW3zbEi0JQ84I93CRsCz9P/opw==",
       "dependencies": [
         "@inquirer/core",
@@ -1000,7 +1000,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/number@4.3.1_@types+node@25.7.0": {
+    "@inquirer/number@4.3.1_@types+node@26.6.12": {
       "integrity": "sha512-9ApB+70Yin5Ty0dgR9GIAj4sNAu7IHJ9na6MLXjV0q8w51aaK8oMa2HUwWdNomNOX7c7UgykZkqtcPr8TY8d+Q==",
       "dependencies": [
         "@inquirer/core",
@@ -1011,7 +1011,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/password@5.3.1_@types+node@25.7.0": {
+    "@inquirer/password@5.3.1_@types+node@26.6.12": {
       "integrity": "sha512-j9QfwKO4vJ5Y1elu9MwZMxq9zjX5GES+9lSKqa9cy4xXV5qo/eDZUpdIzsPn/rbao78PxxMUPEGkUvSoMPB2ug==",
       "dependencies": [
         "@inquirer/ansi",
@@ -1023,7 +1023,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/prompts@8.8.1_@types+node@25.7.0": {
+    "@inquirer/prompts@8.8.1_@types+node@26.6.12": {
       "integrity": "sha512-8zlCcD72QWvFAKnrT2TFckcgKOMXjPAaeBjp0IXXMpPLo8v41OZ8hS6MDUI5mw/Ow8NfOnSXguONheAxwdzrNw==",
       "dependencies": [
         "@inquirer/checkbox",
@@ -1042,7 +1042,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/rawlist@5.4.1_@types+node@25.7.0": {
+    "@inquirer/rawlist@5.4.1_@types+node@26.6.12": {
       "integrity": "sha512-hihU5YgysNOU7TxZcLtVijYPFbXKNwBsAGjuD/TSDU5RKtN6ElEAOdO/trfc3r7G//VmIGTFoaR65HdBRYNZBA==",
       "dependencies": [
         "@inquirer/core",
@@ -1053,7 +1053,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/search@4.4.1_@types+node@25.7.0": {
+    "@inquirer/search@4.4.1_@types+node@26.6.12": {
       "integrity": "sha512-9YpLazL6mR0TU77ldZ7mm7sCQpYE/aopXB1RLX7Zt5nSU27l40PQc2H317L+OudSe0xyr8N5WJl23bjnzNWuUw==",
       "dependencies": [
         "@inquirer/core",
@@ -1065,7 +1065,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/select@5.3.1_@types+node@25.7.0": {
+    "@inquirer/select@5.3.1_@types+node@26.6.12": {
       "integrity": "sha512-V5LBhmayDvTJwcY0ADCyikptINrzSr+SIsoflkWovVTJ3qETyVhyX96hfFgy80jK8YaUe/wjTb9to3oPaw5VyQ==",
       "dependencies": [
         "@inquirer/ansi",
@@ -1078,7 +1078,7 @@
         "@types/node"
       ]
     },
-    "@inquirer/type@4.3.1_@types+node@25.7.0": {
+    "@inquirer/type@4.3.1_@types+node@26.6.12": {
       "integrity": "sha512-WzfM7UPG5F8fhKPey5pTkAZQrGcGjOHbm6YLotuDdiuAkXEHiHSZh59yNeZs4RyrMHcZEZrl+GOcuLzzfLKJqg==",
       "dependencies": [
         "@types/node"
@@ -1240,7 +1240,7 @@
         "typed-inject"
       ]
     },
-    "@stryker-mutator/core@10.1.1_@types+node@25.7.0": {
+    "@stryker-mutator/core@10.1.1_@types+node@26.6.12": {
       "integrity": "sha512-4xJAOCw9utJMLyrTk9gINi434tBxnyuwt8lU/InyoKagKd2/zh/2ui7ncWoD0qZeJrxClYzblg8iUh5ewBAB3Q==",
       "dependencies": [
         "@inquirer/prompts",
@@ -1294,7 +1294,7 @@
     "@stryker-mutator/util@10.1.1": {
       "integrity": "sha512-Z0zDzsmhoSykE1gT3DvD1knFxySgNMfBlpSSs1j87kWvjEMfeMqfLOk0bqEPRg/rTFIUNSEXLZapxePUhZmfZA=="
     },
-    "@stryker-mutator/vitest-runner@10.1.1_@stryker-mutator+core@10.1.1_vitest@5.0.4_tsx@4.23.18": {
+    "@stryker-mutator/vitest-runner@10.1.1_@stryker-mutator+core@10.1.1__@types+node@26.6.12_vitest@5.0.4__@types+node@26.6.12__@vitest+coverage-v8@5.0.4_@types+node@26.6.12": {
       "integrity": "sha512-w/OmNt1vHD4Yeacy8Rxhl2Ue/9l662iyOW8XxM4rc9huixF6IySHW3cvhTs8JnMvG9tG7vS7ZZ52wUXx7xy1IQ==",
       "dependencies": [
         "@stryker-mutator/api",
@@ -1339,8 +1339,8 @@
     "@types/json-schema@7.0.15": {
       "integrity": "sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA=="
     },
-    "@types/node@25.7.0": {
-      "integrity": "sha512-z+pdZyxE+RTQE9AcboAZCb4otwcrvgHD+GlBpPgn0emDVt0ohrTMhAwlr2Wd9nZ+nihhYFxO2pThz3C5qSu2Eg==",
+    "@types/node@26.6.12": {
+      "integrity": "sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==",
       "dependencies": [
         "undici-types"
       ]
@@ -1447,7 +1447,7 @@
         "eslint-visitor-keys@5.0.1"
       ]
     },
-    "@vitest/coverage-v8@5.0.4_vitest@5.0.4_@types+node@25.7.0_vite@8.3.4": {
+    "@vitest/coverage-v8@5.0.4_vitest@5.0.4_@types+node@26.6.12_vite@8.3.4__@types+node@25.7.0__tsx@4.23.18": {
       "integrity": "sha512-P5YcQY8Y6RmoE9xRXI38rT8pssbcubEzqtYTM2XQoxOXMDn04nRaTI1SM8qCl9/NfW3ag9GlzdSXu7IwO5Ft8A==",
       "dependencies": [
         "@bcoe/v8-coverage",
@@ -1470,7 +1470,7 @@
         "@vitest/istanbul-lib-coverage"
       ]
     },
-    "@vitest/mocker@5.0.4_vite@8.3.4_tsx@4.23.18": {
+    "@vitest/mocker@5.0.4_vite@8.3.4__@types+node@26.6.12__tsx@4.23.18_@types+node@26.6.12": {
       "integrity": "sha512-tqAlrYWce4iUxhr3ncNohejtCTOcHeE8XWrSNZY3OhPoDn01yeGv+gnaBy64ATp7o6pb03eIbBAjzmibpc9vIQ==",
       "dependencies": [
         "@jridgewell/trace-mapping",
@@ -2974,8 +2974,8 @@
     "underscore@1.13.8": {
       "integrity": "sha512-DXtD3ZtEQzc7M8m4cXotyHR+FAS18C64asBYY5vqZexfYryNNnDc02W4hKg3rdQuqOYas1jkseX0+nZXjTXnvQ=="
     },
-    "undici-types@7.21.0": {
-      "integrity": "sha512-w9IMgQrz4O0YN1LtB7K5P63vhlIOvC7opSmouCJ+ZywlPAlO9gIkJ+otk6LvGpAs2wg4econaCz3TvQ9xPoyuQ=="
+    "undici-types@8.9.0": {
+      "integrity": "sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg=="
     },
     "unicode-emoji-modifier-base@1.0.0": {
       "integrity": "sha512-yLSH4py7oFH3oG/9K+XWrz1pSi3dfUrWEnInbxMfArOfc1+33BlGPQtLsOYwvdMy11AwUBetYuaRxSPqgkq+8g=="
@@ -3004,7 +3004,7 @@
     "verkit@0.5.0": {
       "integrity": "sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g=="
     },
-    "vite@8.3.4_@types+node@25.7.0_tsx@4.23.18": {
+    "vite@8.3.4_@types+node@26.6.12_tsx@4.23.18": {
       "integrity": "sha512-IftLE8phJhdNRIGNEV4JCCvfNScoZQVfcXaN8TQropWGJtOHcu+iAB9pHcuGvmEb/kddw0LBe/jS8ztdC6xdiQ==",
       "dependencies": [
         "@types/node",
@@ -3024,7 +3024,7 @@
       ],
       "bin": true
     },
-    "vitest@5.0.4_@types+node@25.7.0_@vitest+coverage-v8@5.0.4_tsx@4.23.18": {
+    "vitest@5.0.4_@types+node@26.6.12_@vitest+coverage-v8@5.0.4": {
       "integrity": "sha512-z0WxZRV2Sg48wF0FSgMq3TFG8JS38/Qr96vZVZdX6+Em9raQTvnXQvdTFJe2m3rfyJnEHeHQ/snceIdi8D1pVg==",
       "dependencies": [
         "@types/chai",
@@ -3127,7 +3127,7 @@
         "npm:@stryker-mutator/vitest-runner@^10.1.1",
         "npm:@types/bun@^1.4.4",
         "npm:@types/deno@^2.5.0",
-        "npm:@types/node@^25.7.0",
+        "npm:@types/node@^26.6.12",
         "npm:@typescript-eslint/eslint-plugin@^8.58.0",
         "npm:@typescript-eslint/parser@^8.58.0",
         "npm:@vitest/coverage-v8@^5.0.4",
