@@ -21,6 +21,73 @@ import { heldSlotCounter, never, braceStrategy, rejectingOnAbort, runEngine } fr
 describe("LookaheadTransformEngine", () => {
   describe("error propagation", () => {
     const sinkReplacementState = { closed: false };
+    const closable = (closed: () => void): AsyncIterable<string> => ({
+      async *[Symbol.asyncIterator]() {
+        try {
+          yield "R";
+        } finally {
+          closed();
+        }
+      }
+    });
+    it.each([
+      { kind: "ReadableStream", returning: (closed: () => void) => new ReadableStream<string>({ cancel: closed }) },
+      { kind: "async iterable", returning: closable },
+      { kind: "nested() source", returning: (closed: () => void) => nested(closable(closed)) }
+    ])("closes the pending $kind and the queued replacement once when ready() throws", async ({ returning }) => {
+      const closed = vi.fn();
+      const { strategy, held } = heldSlotCounter(2);
+      const { sink, errors, chunks } = collectEngineSink();
+      const engine = new LookaheadTransformEngine({
+        searchStrategy: braceStrategy(),
+        concurrencyStrategy: strategy,
+        replacement: async (match) => returning(() => closed(match))
+      });
+      const failure = new Error("ready failed");
+      const resume = Promise.withResolvers<void>();
+      let checks = 0;
+      engine.start({
+        ...sink,
+        ready() {
+          if (++checks === 3) throw failure;
+          return checks === 2 ? resume.promise : undefined;
+        }
+      });
+      const write = engine.write("a{{x}}{{y}}");
+      await setImmediate();
+      resume.resolve();
+      await write;
+      await expect(engine.end()).rejects.toBe(failure);
+      await setImmediate();
+      expect(errors).toEqual([failure]);
+      expect(chunks).toEqual(["a"]);
+      expect(held()).toBe(0);
+      expect(closed).toHaveBeenCalledTimes(2);
+      expect(closed).toHaveBeenCalledWith("x");
+      expect(closed).toHaveBeenCalledWith("y");
+    });
+
+    it("does not reopen an iterable to close it when ready() throws after its first piece", async () => {
+      const { sink, chunks } = collectEngineSink();
+      const open = vi.fn(async function* () { yield "R"; });
+      const engine = new LookaheadTransformEngine({
+        searchStrategy: braceStrategy(),
+        concurrencyStrategy: new SemaphoreStrategy(1),
+        replacement: async () => ({ [Symbol.asyncIterator]: open })
+      });
+      engine.start({
+        ...sink,
+        ready() {
+          if (chunks.length > 0) throw new Error("ready failed");
+          return undefined;
+        }
+      });
+      await engine.write("{{x}}");
+      await expect(engine.end()).rejects.toThrow("ready failed");
+      await setImmediate();
+      expect(open).toHaveBeenCalledTimes(1);
+    });
+
     it("forwards a replacement failure to sink.error and rejects end()", async () => {
       const strategy = mockSearchStrategyFactory({
         isMatch: true,

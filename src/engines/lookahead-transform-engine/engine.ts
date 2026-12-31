@@ -337,12 +337,7 @@ export class LookaheadTransformEngine<TState, TMatch>
     super.start(sink);
     this.#pieces = replacementPieceForwarder(this._failureRecordingSink(sink));
     this.#byteSink = acceptsBytes(sink) ? sink : undefined;
-    this.#drainDone = this.#drain().catch((err) => {
-      this.cancel();
-      void this.#abandonRemaining();
-      this._sink.error(err);
-      throw err;
-    });
+    this.#drainDone = this.#drain();
     void this.#drainDone.catch(ignore);
   }
 
@@ -511,18 +506,29 @@ export class LookaheadTransformEngine<TState, TMatch>
   }
 
   async #drain(): Promise<void> {
-    for await (const slot of this.#queue) {
-      const ready = this._untilReady();
-      if (ready) await ready;
-      await this.#emitSlot(slot);
-      const resumed = this._untilReady();
-      if (resumed) await resumed;
+    let pending: EngineSlot | undefined;
+    try {
+      for await (const slot of this.#queue) {
+        pending = slot;
+        const ready = this._untilReady();
+        if (ready) await ready;
+        pending = undefined;
+        await this.#emitSlot(slot);
+        const resumed = this._untilReady();
+        if (resumed) await resumed;
+      }
+    } catch (err) {
+      this.cancel();
+      void this.#abandonRemaining(pending);
+      this._sink.error(err);
+      throw err;
     }
   }
 
-  async #abandonRemaining(): Promise<void> {
+  async #abandonRemaining(pending?: EngineSlot): Promise<void> {
+    if (pending) await this.#emitSlot(pending).catch(ignore);
     for await (const slot of this.#queue) {
-      await this.#emitSlot(slot).catch(() => {});
+      await this.#emitSlot(slot).catch(ignore);
     }
   }
 

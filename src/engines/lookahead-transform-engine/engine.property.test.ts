@@ -24,7 +24,7 @@ const strategies = {
   breadthFirst: (concurrency: number) => new PriorityQueueStrategy(concurrency, breadthFirst)
 };
 
-const interruptions = ["cancel", "abandonPendingSignal", "stopReplacingSignal", "sink fails", "replacement rejects", "source fails"] as const;
+const interruptions = ["cancel", "abandonPendingSignal", "stopReplacingSignal", "sink fails", "ready throws", "replacement rejects", "source fails"] as const;
 type Interruption = { by: (typeof interruptions)[number]; afterTurns: number; afterMicrotasks: number; atCall: number };
 
 const TURNS_BEFORE_IT_COUNTS_AS_HUNG = 5_000;
@@ -175,6 +175,7 @@ describe.each(Object.entries(strategies))("LookaheadTransformEngine with %s, ove
       const { strategy, held } = countingHeldSlots(strategyOf(concurrency));
       const failWhen = (interruption: Interruption["by"]) => (by === interruption ? failingAt(atCall, interruption) : () => {});
       const enqueue = failWhen("sink fails");
+      const checkReady = failWhen("ready throws");
       const callReplacement = failWhen("replacement rejects");
       const readSource = failWhen("source fails");
       const open = new Set<AsyncIterator<string>>();
@@ -214,7 +215,11 @@ describe.each(Object.entries(strategies))("LookaheadTransformEngine with %s, ove
           return within === null ? source("R", turnsToEnd) : nested(source(`[${inputOf(within)}]`, turnsToEnd));
         }
       });
-      engine.start({ enqueue, error: () => {} });
+      engine.start({
+        enqueue,
+        error: () => {},
+        ...(by === "ready throws" && { ready: () => void checkReady() })
+      });
 
       const ending = finishes(
         engine

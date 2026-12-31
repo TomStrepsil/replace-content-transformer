@@ -42,7 +42,9 @@ export interface EngineSink {
    * replacement, once they have enqueued the output they hold, and await
    * only a `Promise` it returns, calling no further replacement until it
    * resolves, or until {@link TransformEngine.cancel} is called. A call that
-   * waits on it returns a `Promise`, whatever the replacement returns.
+   * waits on it returns a `Promise`, whatever the replacement returns. If it
+   * throws, the engine fails with that error, and closes the replacements it
+   * has called.
    *
    * Leave it unset to keep backpressure between chunks only.
    */
