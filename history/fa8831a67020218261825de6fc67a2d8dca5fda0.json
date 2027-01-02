@@ -16,98 +16,98 @@
     "context": "123e709173ff8ea2e1cc80c80a807f1983a894f81dcb6a64942b7553b102632d",
     "arch": "arm64"
   },
-  "harness": "dbb1a31b617d310e4b70899ac3e6669424936f10601720d7c68f840296eadd23",
+  "harness": "4e17cba229cd75066bde06d077c766b1b1db838f5cb580df9be1f44e297a5a98",
   "machine": {
     "cpu": "unknown",
     "cores": 4,
     "arch": "arm64",
     "platform": "linux"
   },
-  "measuredAt": "2026-12-16T20:51:52.826Z",
+  "measuredAt": "2027-01-02T12:07:14.782Z",
   "results": [
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 12984489598,
-      "instructions": 51884714
+      "cycles": 12985057118,
+      "instructions": 51887084
     },
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
       "scenario": "1 KiB chunks",
       "shortStream": false,
-      "cycles": 4722615170,
-      "instructions": 18664337
+      "cycles": 4722584600,
+      "instructions": 18664183
     },
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 4185267866,
-      "instructions": 16502514
+      "cycles": 4185667177,
+      "instructions": 16503872
     },
     {
       "subject": "api/string-anchor/web-text-transformer/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 233609837,
-      "instructions": 1040133
+      "cycles": 233603994,
+      "instructions": 1040103
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 13203207118,
-      "instructions": 52901552
+      "cycles": 13203282653,
+      "instructions": 52901925
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "1 KiB chunks",
       "shortStream": false,
-      "cycles": 4670913661,
-      "instructions": 18530478
+      "cycles": 4670974301,
+      "instructions": 18530772
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 4116113564,
-      "instructions": 16294820
+      "cycles": 4116166959,
+      "instructions": 16295087
     },
     {
       "subject": "api/regex/web-text-transformer/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 241548006,
-      "instructions": 1074642
+      "cycles": 241586020,
+      "instructions": 1074827
     },
     {
       "subject": "api/balanced-pair/web-text-transformer/serial",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 13886590540,
-      "instructions": 55517573
+      "cycles": 13887150713,
+      "instructions": 55519908
     },
     {
       "subject": "api/balanced-pair/web-text-transformer/serial",
       "scenario": "1 KiB chunks",
       "shortStream": false,
-      "cycles": 5352686168,
-      "instructions": 21151727
+      "cycles": 5352372268,
+      "instructions": 21150637
     },
     {
       "subject": "api/balanced-pair/web-text-transformer/serial",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 4796927551,
-      "instructions": 18912613
+      "cycles": 4796492958,
+      "instructions": 18911082
     },
     {
       "subject": "api/balanced-pair/web-text-transformer/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 250301632,
-      "instructions": 1116691
+      "cycles": 250343249,
+      "instructions": 1116895
     },
     {
       "subject": "api/string-anchor/node-transform/serial",
@@ -120,8 +120,8 @@
       "subject": "api/string-anchor/node-transform/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 77874837,
-      "instructions": 338760
+      "cycles": 77867816,
+      "instructions": 338725
     },
     {
       "subject": "api/regex/node-transform/serial",
@@ -134,8 +134,8 @@
       "subject": "api/regex/node-transform/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 89675519,
-      "instructions": 391468
+      "cycles": 89677860,
+      "instructions": 391479
     },
     {
       "subject": "api/balanced-pair/node-transform/serial",
@@ -148,50 +148,50 @@
       "subject": "api/balanced-pair/node-transform/serial",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 80141012,
-      "instructions": 347752
+      "cycles": 80153562,
+      "instructions": 347817
     },
     {
       "subject": "api/string-anchor/web-text-transformer/lookahead",
       "scenario": "64 B chunks",
       "shortStream": false,
-      "cycles": 24277764436,
-      "instructions": 99866959
+      "cycles": 24277823471,
+      "instructions": 99867216
     },
     {
       "subject": "api/string-anchor/web-text-transformer/lookahead",
       "scenario": "1 KiB chunks",
       "shortStream": false,
-      "cycles": 14164867967,
-      "instructions": 59035495
+      "cycles": 14164783224,
+      "instructions": 59035086
     },
     {
       "subject": "api/string-anchor/web-text-transformer/lookahead",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 13566014310,
-      "instructions": 56599025
+      "cycles": 13566059561,
+      "instructions": 56599206
     },
     {
       "subject": "api/string-anchor/web-text-transformer/lookahead",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 326523915,
-      "instructions": 1454390
+      "cycles": 326518271,
+      "instructions": 1454351
     },
     {
       "subject": "api/string-anchor/node-transform/lookahead",
       "scenario": "16 KiB chunks",
       "shortStream": false,
-      "cycles": 9585993533,
-      "instructions": 41236754
+      "cycles": 9584688149,
+      "instructions": 41230557
     },
     {
       "subject": "api/string-anchor/node-transform/lookahead",
       "scenario": "short stream",
       "shortStream": true,
-      "cycles": 103870775,
-      "instructions": 448943
+      "cycles": 103877796,
+      "instructions": 448978
     }
   ],
   "gaps": [
