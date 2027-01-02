@@ -85,6 +85,10 @@ jobs:
           # Initialise semver bump level (0=none, 1=patch, 2=minor, 3=major)
           MAX_BUMP=0
 
+          # Packing a revision takes a full install and build, and one commit's parent is
+          # usually the next commit checked, so each revision's integrity is kept.
+          declare -A INTEGRITY
+
           while IFS= read -r line; do
             if [ -z "$line" ]; then
               continue
@@ -121,9 +125,14 @@ jobs:
               echo "Found PATCH bump in $SOURCE"
               if [ $MAX_BUMP -lt 1 ]; then MAX_BUMP=1; fi
             else
-              BEFORE_INTEGRITY=$(.github/scripts/published-package-integrity.sh "$COMMIT_HASH^" < /dev/null)
-              AFTER_INTEGRITY=$(.github/scripts/published-package-integrity.sh "$COMMIT_HASH" < /dev/null)
-              if [ "$BEFORE_INTEGRITY" != "$AFTER_INTEGRITY" ]; then
+              BEFORE=$(git rev-parse "$COMMIT_HASH^")
+              AFTER=$(git rev-parse "$COMMIT_HASH")
+              for REVISION in "$BEFORE" "$AFTER"; do
+                if [ -z "${INTEGRITY[$REVISION]:-}" ]; then
+                  INTEGRITY[$REVISION]=$(.github/scripts/published-package-integrity.sh "$REVISION" < /dev/null)
+                fi
+              done
+              if [ "${INTEGRITY[$BEFORE]}" != "${INTEGRITY[$AFTER]}" ]; then
                 echo "❌ Error: $SOURCE changed the published package without a MAJOR, MINOR or PATCH checkbox"
                 exit 1
               fi
