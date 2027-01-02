@@ -191,6 +191,28 @@ describe("RegexSearchStrategy", () => {
         ).toThrow(RangeError);
       });
 
+      it("matches where more text follows in the same chunk, but throws where a chunk ends straight after the repeat", () => {
+        const tail = "\nend";
+
+        expect(
+          collectCanonicalSearchStrategyResults(
+            new RegexSearchStrategy(pattern),
+            [haystack + tail]
+          ).segments
+        ).toEqual([
+          { isMatch: true, text: line },
+          { isMatch: false, text: "\n" },
+          { isMatch: true, text: line },
+          { isMatch: false, text: tail }
+        ]);
+        expect(() =>
+          collectCanonicalSearchStrategyResults(
+            new RegexSearchStrategy(pattern),
+            [haystack, tail]
+          )
+        ).toThrow(RangeError);
+      });
+
       it.each([
         ["a group capped at 513 characters", /(.{1,513})\1/],
         [

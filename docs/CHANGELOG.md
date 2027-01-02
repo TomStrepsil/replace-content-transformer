@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Updated `regex-partial-match` to `^2.2.3`. A regex search now throws a `RangeError` where it can't tell what a backreference matches more than 512 characters into the text it repeats, rather than risk a wrong match. See [Backreferences](../src/search-strategies/regex/README.md#️-backreferences)
+- Updated `regex-partial-match` to `^2.2.3`. A regex search now throws a `RangeError` where it can't tell what a backreference matches more than 512 characters into the text it repeats, rather than risk a wrong match. Whether it throws can depend on where a chunk ends. See [Backreferences](../src/search-strategies/regex/README.md#️-backreferences)
 
 ### Fixed
 
