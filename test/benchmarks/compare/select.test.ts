@@ -88,7 +88,7 @@ describe("selectSubjects", () => {
 
   it("selects a subject only one side has, whatever changed", () => {
     const base = new Map([["regex", new Set(["src/search-strategies/regex/search-strategy.ts"])]]);
-    const head = new Map([...closures]);
+    const head = new Map(closures);
 
     expect(selectSubjects([base, head], ["docs/CHANGELOG.md"])).toEqual(["anchor"]);
   });

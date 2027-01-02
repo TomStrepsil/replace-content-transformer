@@ -139,7 +139,6 @@ describe("SerialTransformEngine", () => {
 
     it("types write() and end() as possibly returning a Promise when the replacement returns any", () => {
       const searchStrategy = mockSearchStrategyFactory();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const untyped = new SerialTransformEngine({ searchStrategy, replacement: (m: string): any => m });
 
       expectTypeOf(untyped.write).returns.toEqualTypeOf<void | Promise<void>>();

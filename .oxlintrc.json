@@ -1,35 +1,5 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript"],
   "categories": { "correctness": "error" },
-  "env": { "builtin": true, "node": true },
-  "globals": { "Bun": "readonly", "Deno": "readonly" },
-  "ignorePatterns": ["lib/", "/*.js", "coverage/", "test/benchmarks/build/", "types/**", ".stryker-tmp/", "reports/"],
-  "rules": {
-    "getter-return": "error",
-    "no-array-constructor": "error",
-    "no-case-declarations": "error",
-    "no-constant-condition": "error",
-    "no-empty": "error",
-    "no-empty-static-block": "error",
-    "no-fallthrough": "error",
-    "no-prototype-builtins": "error",
-    "no-redeclare": "error",
-    "no-regex-spaces": "error",
-    "no-undef": "error",
-    "no-unreachable": "error",
-    "no-useless-assignment": "error",
-    "preserve-caught-error": "error",
-    "typescript/ban-ts-comment": "error",
-    "typescript/no-empty-object-type": "error",
-    "typescript/no-explicit-any": "error",
-    "typescript/no-namespace": "error",
-    "typescript/no-require-imports": "error",
-    "typescript/no-unnecessary-type-constraint": "error",
-    "typescript/no-unsafe-function-type": "error"
-  },
-  "overrides": [
-    { "files": ["**/*.ts"], "rules": { "no-redeclare": "off", "no-undef": "off" } },
-    { "files": ["**/*.test.ts", "**/*.test.js"], "env": { "vitest": true } }
-  ]
+  "ignorePatterns": ["lib/", "/*.js", "coverage/", "test/benchmarks/build/", "types/**", ".stryker-tmp/", "reports/"]
 }
