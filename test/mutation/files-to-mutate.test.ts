@@ -17,7 +17,7 @@ describe("filesToMutate", () => {
     ["a file outside src/", "test/utilities.ts"],
     ["a benchmark reference", "test/benchmarks/references/string-buffer-strategy-base.ts"],
     ["documentation under src/", "src/search-strategies/regex/README.md"],
-    ["a lint config under src/", "src/search-strategies/regex/eslint.config.js"]
+    ["a lint config under src/", "src/search-strategies/regex/.oxlintrc.json"]
   ])("leaves out %s", (_label, file) => {
     expect(filesToMutate([file])).toEqual([]);
   });

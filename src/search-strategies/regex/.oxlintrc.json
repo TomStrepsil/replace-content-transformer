@@ -1,0 +1,30 @@
+{
+  "$schema": "../../../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../../../.oxlintrc.json"],
+  "overrides": [
+    {
+      "files": ["lean-search-strategy.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "regex-partial-match",
+                "allowTypeImports": true,
+                "message": "LeanRegexSearchStrategy must not bundle a PartialMatchRegExp class; only search-strategy.ts may import one at run time."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["regex-partial-match/*", "!regex-partial-match/features", "!regex-partial-match/hitEnd"],
+                "allowTypeImports": true,
+                "message": "LeanRegexSearchStrategy must not bundle a PartialMatchRegExp class; only search-strategy.ts may import one at run time."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

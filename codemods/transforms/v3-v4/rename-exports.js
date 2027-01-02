@@ -382,7 +382,7 @@ export default function renameExports(fileInfo, api) {
     if (source === PACKAGE && declaration.specifiers?.some((specifier) => specifier.type === "ImportSpecifier")) {
       if (!rootImport || rootImport.importKind === "type") rootImport = declaration;
     }
-    for (const specifier of [...(declaration.specifiers ?? [])]) {
+    for (const specifier of declaration.specifiers ?? []) {
       if (specifier.type === "ImportNamespaceSpecifier") {
         namespaces.set(specifier.local.name, source);
         continue;
@@ -427,7 +427,7 @@ export default function renameExports(fileInfo, api) {
     if (declaration.specifiers?.some((specifier) => specifier.type === "ExportNamespaceSpecifier")) {
       reportExportAll(declaration, source);
     }
-    for (const specifier of [...(declaration.specifiers ?? [])]) {
+    for (const specifier of declaration.specifiers ?? []) {
       const exported = nameOf(specifier.local);
       const renamed = renameFor(source, exported);
       if (!renamed) continue;
@@ -448,7 +448,7 @@ export default function renameExports(fileInfo, api) {
       return;
     }
     if (declarator.id.type !== "ObjectPattern") return;
-    for (const property of [...declarator.id.properties]) {
+    for (const property of declarator.id.properties) {
       if (!["ObjectProperty", "Property"].includes(property.type) || property.computed) continue;
       const exported = nameOf(property.key);
       const renamed = renameFor(source, exported);
@@ -641,7 +641,7 @@ export default function renameExports(fileInfo, api) {
   root.find(j.MemberExpression).forEach((path) => renameMember(path, "property"));
 
   root.find(j.ExportNamedDeclaration, (node) => !node.source).forEach(({ node: declaration }) => {
-    for (const specifier of [...(declaration.specifiers ?? [])]) {
+    for (const specifier of declaration.specifiers ?? []) {
       const local = nameOf(specifier.local);
       const renamed = localRenames.get(local);
       if (!renamed) continue;

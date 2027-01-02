@@ -128,7 +128,7 @@ function installDependencies(repoRoot: string, revision: string, staged: string,
 }
 
 function compile(staged: string, outDir: string): void {
-  const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc");
+  const tsc = path.join(path.dirname(createRequire(import.meta.url).resolve("typescript/package.json")), "bin/tsc");
   const tsconfig = path.join(staged, "tsconfig.json");
   writeFileSync(
     tsconfig,

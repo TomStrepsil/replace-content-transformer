@@ -10,48 +10,49 @@ const WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS = 60_000;
 
 describe("createSourceGraph(...).closureOf", () => {
   let graph: SourceGraph;
-  beforeAll(() => {
-    graph = createSourceGraph(repoRoot);
+  beforeAll(async () => {
+    graph = await createSourceGraph(repoRoot);
   }, WHOLE_PROGRAM_UNDER_COVERAGE_TIMEOUT_MS);
+  afterAll(() => graph[Symbol.asyncDispose]());
 
-  it("follows a named import through the barrels to the file declaring it, and on through what that file imports", () => {
-    const closure = graph.closureOf([{ module: "src/index.ts", export: "RegexSearchStrategy" }]);
+  it("follows a named import through the barrels to the file declaring it, and on through what that file imports", async () => {
+    const closure = await graph.closureOf([{ module: "src/index.ts", export: "RegexSearchStrategy" }]);
 
     expect(closure).toContain("src/search-strategies/regex/search-strategy.ts");
     expect(closure).toContain("src/search-strategies/held-text.ts");
   });
 
-  it("leaves out what the barrels export that the import doesn't use", () => {
-    const closure = graph.closureOf([{ module: "src/index.ts", export: "RegexSearchStrategy" }]);
+  it("leaves out what the barrels export that the import doesn't use", async () => {
+    const closure = await graph.closureOf([{ module: "src/index.ts", export: "RegexSearchStrategy" }]);
 
     expect(closure).not.toContain("src/search-strategies/balanced-pair/search-strategy.ts");
     expect(closure).not.toContain("src/adapters/node/transform.ts");
   });
 
-  it("includes the barrels a named import comes through, which could change what it resolves to", () => {
-    const closure = graph.closureOf([{ module: "src/index.ts", export: "RegexSearchStrategy" }]);
+  it("includes the barrels a named import comes through, which could change what it resolves to", async () => {
+    const closure = await graph.closureOf([{ module: "src/index.ts", export: "RegexSearchStrategy" }]);
 
     expect(closure).toContain("src/index.ts");
     expect(closure).toContain("src/search-strategies/regex/index.ts");
   });
 
-  it("leaves out modules imported only for their types", () => {
-    const closure = graph.closureOf([{ module: "src/adapters/node/index.ts", export: "ReplaceContentTransform" }]);
+  it("leaves out modules imported only for their types", async () => {
+    const closure = await graph.closureOf([{ module: "src/adapters/node/index.ts", export: "ReplaceContentTransform" }]);
 
     expect(closure).toContain("src/adapters/node/transform.ts");
     expect(closure).not.toContain("src/engines/types.ts");
   });
 
-  it("includes the whole of a module named without an export", () => {
-    const closure = graph.closureOf([{ module: "test/benchmarks/harnesses/regex.ts" }]);
+  it("includes the whole of a module named without an export", async () => {
+    const closure = await graph.closureOf([{ module: "test/benchmarks/harnesses/regex.ts" }]);
 
     expect(closure).toContain("test/benchmarks/harnesses/regex.ts");
     expect(closure).toContain("test/benchmarks/harnesses/engine-harness.ts");
     expect(closure).toContain("src/search-strategies/regex/search-strategy.ts");
   });
 
-  it("throws for an export the module doesn't have", () => {
-    expect(() => graph.closureOf([{ module: "src/index.ts", export: "NoSuchExport" }])).toThrow(
+  it("throws for an export the module doesn't have", async () => {
+    await expect(graph.closureOf([{ module: "src/index.ts", export: "NoSuchExport" }])).rejects.toThrow(
       "src/index.ts has no export NoSuchExport"
     );
   });
@@ -87,7 +88,7 @@ describe("selectSubjects", () => {
 
   it("selects a subject only one side has, whatever changed", () => {
     const base = new Map([["regex", new Set(["src/search-strategies/regex/search-strategy.ts"])]]);
-    const head = new Map([...closures]);
+    const head = new Map(closures);
 
     expect(selectSubjects([base, head], ["docs/CHANGELOG.md"])).toEqual(["anchor"]);
   });

@@ -310,6 +310,7 @@ describe("SerialTransformEngine", () => {
       const gate = Promise.withResolvers<string>();
       const thenCalled = vi.fn();
       const thenable: PromiseLike<string> = {
+        // oxlint-disable-next-line unicorn/no-thenable -- a thenable replacement is what this tests
         then: (onFulfilled, onRejected) => {
           thenCalled();
           return gate.promise.then(onFulfilled, onRejected);
