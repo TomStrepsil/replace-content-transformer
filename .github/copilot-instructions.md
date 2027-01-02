@@ -8,7 +8,7 @@ Leave a comment only when you can describe concrete input or state that produces
 
 Do not comment on:
 
-- Formatting, whitespace, quote style or import order. Prettier isn't used, and ESLint and `tsc` run in CI.
+- Formatting, whitespace, quote style or import order. Prettier isn't used, and oxlint and `tsc` run in CI.
 - Missing code comments or JSDoc (unless a new public surface). Production code expresses intent through named constants and helpers, not prose, so don't suggest adding comments.
 - Naming, small refactors, or rewording that leaves behaviour unchanged.
 - `lib/`, `coverage/`, lockfiles, or Dependabot version bumps.

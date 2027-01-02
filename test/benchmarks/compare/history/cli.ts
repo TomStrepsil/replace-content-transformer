@@ -84,10 +84,10 @@ function record(history: string, sha: string, suffix: string, content: unknown):
   writeFileSync(path.join(history, `${sha}${suffix}`), JSON.stringify(content, null, 2));
 }
 
-function plan(): void {
+async function plan(): Promise<void> {
   const history = path.join(fromInvocation(requireOption("pages")), HISTORY);
   const context = contextHash(repoRoot);
-  const harness = harnessHash(repoRoot);
+  const harness = await harnessHash(repoRoot);
   const stale = pointsIn(history).some((point) => point.image.context !== context || point.harness !== harness);
   const rebuild = values.rebuild || stale;
   const commits = firstParentCommits(repoRoot, values.ref).filter((sha) => rebuild || !recorded(history, sha));
@@ -106,7 +106,7 @@ async function measure(revisions: string[], out: string): Promise<void> {
   const history = path.join(out, HISTORY);
   mkdirSync(history, { recursive: true });
   const jobs = values.jobs ? Number(values.jobs) : (dockerCpus() ?? 1);
-  const harness = harnessHash(repoRoot);
+  const harness = await harnessHash(repoRoot);
   buildImage(repoRoot);
   const subjectIds = (await headSubjects()).subjects.filter(({ suite }) => suite === SUITE).map(({ id }) => id);
   for (const sha of revisions.map((revision) => fullSha(repoRoot, revision))) {
@@ -149,7 +149,7 @@ function page(): void {
 
 switch (command) {
   case "plan":
-    plan();
+    await plan();
     break;
   case "measure":
     await measure(positionals, fromInvocation(requireOption("out")));

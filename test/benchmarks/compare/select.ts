@@ -1,6 +1,18 @@
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import ts from "typescript";
+import {
+  isExportDeclaration,
+  isImportDeclaration,
+  isNamedExports,
+  isNamedImports,
+  SyntaxKind,
+  type Declaration,
+  type ExportSpecifier,
+  type Expression,
+  type ImportSpecifier,
+  type SourceFile
+} from "typescript/ast";
+import { API, flattenDiagnosticMessage, SymbolFlags, type NodeHandle, type Symbol as TsSymbol } from "typescript/async";
 
 /** What a subject uses: one export of a module, or the whole module. Paths are relative to the repository root. */
 export interface Use {
@@ -8,12 +20,13 @@ export interface Use {
   export?: string;
 }
 
-export interface SourceGraph {
+/** Backed by a compiler process, which disposing of the graph ends. */
+export interface SourceGraph extends AsyncDisposable {
   /**
    * The repository files a subject's uses run: each named import's declaring
    * file and what that imports, and the barrels it was imported through.
    */
-  closureOf(uses: Use[]): Set<string>;
+  closureOf(uses: Use[]): Promise<Set<string>>;
 }
 
 const MEASURED_SOURCE = "src/";
@@ -25,77 +38,79 @@ const RUNTIME_SENSITIVE_FILES = new Set([
   "src/search-strategies/string-anchor/partial-match-length.ts"
 ]);
 
-function isTypeOnlyDeclaration(declaration: ts.Declaration): boolean {
-  return ts.isInterfaceDeclaration(declaration) || ts.isTypeAliasDeclaration(declaration);
-}
+const TYPE_ONLY_DECLARATIONS = new Set([SyntaxKind.InterfaceDeclaration, SyntaxKind.TypeAliasDeclaration]);
 
-export function createSourceGraph(repoRoot: string): SourceGraph {
-  const configPath = path.join(repoRoot, "tsconfig.json");
-  const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, {
-    ...ts.sys,
-    onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-      throw new Error(ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"));
-    }
-  })!;
-  const program = ts.createProgram(config.fileNames, config.options);
-  const checker = program.getTypeChecker();
+export async function createSourceGraph(repoRoot: string): Promise<SourceGraph> {
+  const api = new API({ cwd: repoRoot });
+  const { fileNames, options, errors } = await api.parseConfigFile(path.join(repoRoot, "tsconfig.json"));
+  if (errors.length > 0) throw new Error(errors.map((error) => flattenDiagnosticMessage(error, "\n")).join("\n"));
+  const program = await api.createProgram(fileNames, options);
+  const { checker } = program.getProject();
 
   const relative = (fileName: string) => path.relative(repoRoot, fileName).split(path.sep).join("/");
-  const isInRepository = (sourceFile: ts.SourceFile) =>
-    !sourceFile.isDeclarationFile && !relative(sourceFile.fileName).startsWith("..") && !program.isSourceFileFromExternalLibrary(sourceFile);
+  const isInRepository = async (sourceFile: SourceFile) =>
+    !sourceFile.isDeclarationFile && !relative(sourceFile.fileName).startsWith("..") && !(await program.isSourceFileFromExternalLibrary(sourceFile));
 
-  const resolve = (symbol: ts.Symbol) => (symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
+  const resolve = (symbol: TsSymbol) => (symbol.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol);
 
-  function reExportingFiles(symbol: ts.Symbol): ts.SourceFile[] {
-    const files: ts.SourceFile[] = [];
-    let alias: ts.Symbol | undefined = symbol;
-    while (alias && alias.flags & ts.SymbolFlags.Alias) {
-      files.push(...(alias.declarations ?? []).map((declaration) => declaration.getSourceFile()).filter(isInRepository));
-      alias = checker.getImmediateAliasedSymbol(alias);
+  async function sourceFilesOf(declarations: readonly NodeHandle<Declaration>[]): Promise<SourceFile[]> {
+    const files: SourceFile[] = [];
+    for (const declaration of declarations) {
+      const sourceFile = (await program.getSourceFileByPath(declaration.path))!;
+      if (await isInRepository(sourceFile)) files.push(sourceFile);
     }
     return files;
   }
 
-  function declaringFiles(symbol: ts.Symbol): ts.SourceFile[] {
-    const declarations = resolve(symbol).declarations ?? [];
-    if (declarations.every(isTypeOnlyDeclaration)) return [];
-    return declarations.map((declaration) => declaration.getSourceFile()).filter(isInRepository);
+  async function reExportingFiles(symbol: TsSymbol): Promise<SourceFile[]> {
+    const files: SourceFile[] = [];
+    let alias: TsSymbol | undefined = symbol;
+    while (alias && alias.flags & SymbolFlags.Alias) {
+      files.push(...(await sourceFilesOf(alias.declarations)));
+      alias = await checker.getImmediateAliasedSymbol(alias);
+    }
+    return files;
   }
 
-  function moduleFile(specifier: ts.Expression): ts.SourceFile | undefined {
-    const declaration = checker.getSymbolAtLocation(specifier)?.valueDeclaration;
-    return declaration && ts.isSourceFile(declaration) && isInRepository(declaration) ? declaration : undefined;
+  async function declaringFiles(symbol: TsSymbol): Promise<SourceFile[]> {
+    const { declarations } = await resolve(symbol);
+    return declarations.every(({ kind }) => TYPE_ONLY_DECLARATIONS.has(kind)) ? [] : sourceFilesOf(declarations);
   }
 
-  function dependenciesOf(sourceFile: ts.SourceFile, barrels: Set<ts.SourceFile>): ts.SourceFile[] {
-    const files: ts.SourceFile[] = [];
-    const named = (elements: ts.NodeArray<ts.ImportSpecifier | ts.ExportSpecifier>, specifier: ts.Expression) => {
-      const barrel = moduleFile(specifier);
+  async function moduleFile(specifier: Expression): Promise<SourceFile | undefined> {
+    const declaration = (await checker.getSymbolAtLocation(specifier))?.valueDeclaration;
+    return declaration?.kind === SyntaxKind.SourceFile ? (await sourceFilesOf([declaration]))[0] : undefined;
+  }
+
+  async function dependenciesOf(sourceFile: SourceFile, barrels: Set<SourceFile>): Promise<SourceFile[]> {
+    const files: SourceFile[] = [];
+    const named = async (elements: readonly (ImportSpecifier | ExportSpecifier)[], specifier: Expression) => {
+      const barrel = await moduleFile(specifier);
       for (const element of elements) {
         if (element.isTypeOnly) continue;
-        const symbol = checker.getSymbolAtLocation(element.name);
+        const symbol = await checker.getSymbolAtLocation(element.name);
         if (!symbol) continue;
-        const declaring = declaringFiles(symbol);
+        const declaring = await declaringFiles(symbol);
         if (declaring.length === 0) continue;
         files.push(...declaring);
         if (barrel) barrels.add(barrel);
-        for (const reExporting of reExportingFiles(symbol)) barrels.add(reExporting);
+        for (const reExporting of await reExportingFiles(symbol)) barrels.add(reExporting);
       }
     };
     for (const statement of sourceFile.statements) {
-      if (ts.isImportDeclaration(statement)) {
+      if (isImportDeclaration(statement)) {
         const clause = statement.importClause;
-        if (clause?.isTypeOnly) continue;
+        if (clause?.phaseModifier === SyntaxKind.TypeKeyword) continue;
         const bindings = clause?.namedBindings;
-        if (bindings && ts.isNamedImports(bindings) && !clause.name) named(bindings.elements, statement.moduleSpecifier);
+        if (bindings && isNamedImports(bindings) && !clause.name) await named(bindings.elements, statement.moduleSpecifier);
         else {
-          const target = moduleFile(statement.moduleSpecifier);
+          const target = await moduleFile(statement.moduleSpecifier);
           if (target) files.push(target);
         }
-      } else if (ts.isExportDeclaration(statement) && statement.moduleSpecifier && !statement.isTypeOnly) {
-        if (statement.exportClause && ts.isNamedExports(statement.exportClause)) named(statement.exportClause.elements, statement.moduleSpecifier);
+      } else if (isExportDeclaration(statement) && statement.moduleSpecifier && !statement.isTypeOnly) {
+        if (statement.exportClause && isNamedExports(statement.exportClause)) await named(statement.exportClause.elements, statement.moduleSpecifier);
         else {
-          const target = moduleFile(statement.moduleSpecifier);
+          const target = await moduleFile(statement.moduleSpecifier);
           if (target) files.push(target);
         }
       }
@@ -103,28 +118,30 @@ export function createSourceGraph(repoRoot: string): SourceGraph {
     return files;
   }
 
-  function entryFiles({ module, export: exported }: Use, barrels: Set<ts.SourceFile>): ts.SourceFile[] {
-    const sourceFile = program.getSourceFile(path.join(repoRoot, module));
+  async function entryFiles({ module, export: exported }: Use, barrels: Set<SourceFile>): Promise<SourceFile[]> {
+    const sourceFile = await program.getSourceFile(path.join(repoRoot, module));
     if (!sourceFile) throw new Error(`${module} isn't part of the program`);
     if (exported === undefined) return [sourceFile];
-    const moduleSymbol = checker.getSymbolAtLocation(sourceFile)!;
-    const symbol = checker.getExportsOfModule(moduleSymbol).find(({ name }) => name === exported);
+    const moduleSymbol = (await checker.getSymbolAtLocation(sourceFile))!;
+    const symbol = (await checker.getExportsOfModule(moduleSymbol)).find(({ name }) => name === exported);
     if (!symbol) throw new Error(`${module} has no export ${exported}`);
     barrels.add(sourceFile);
-    for (const reExporting of reExportingFiles(symbol)) barrels.add(reExporting);
+    for (const reExporting of await reExportingFiles(symbol)) barrels.add(reExporting);
     return declaringFiles(symbol);
   }
 
   return {
-    closureOf(uses) {
-      const visited = new Set<ts.SourceFile>();
-      const barrels = new Set<ts.SourceFile>();
-      const pending = uses.flatMap((use) => entryFiles(use, barrels));
+    [Symbol.asyncDispose]: () => api.close(),
+    async closureOf(uses) {
+      const visited = new Set<SourceFile>();
+      const barrels = new Set<SourceFile>();
+      const pending: SourceFile[] = [];
+      for (const use of uses) pending.push(...(await entryFiles(use, barrels)));
       while (pending.length > 0) {
         const sourceFile = pending.pop()!;
         if (visited.has(sourceFile)) continue;
         visited.add(sourceFile);
-        pending.push(...dependenciesOf(sourceFile, barrels));
+        pending.push(...(await dependenciesOf(sourceFile, barrels)));
       }
       return new Set([...visited, ...barrels].map(({ fileName }) => relative(fileName)));
     }

@@ -187,11 +187,11 @@ async function select(sides: Sides): Promise<Selected> {
   warnOfSharedLoadFailures(baseLoaded, headLoaded);
   const onBase = subjectsOn("the base", baseLoaded);
   const onHead = subjectsOn("the head", headLoaded);
-  const closuresOn = (subjects: Map<string, Subject>, sources: string) => {
-    const graph = createSourceGraph(sources);
-    return new Map([...subjects].map(([id, { uses }]) => [id, graph.closureOf(uses)]));
+  const closuresOn = async (subjects: Map<string, Subject>, sources: string) => {
+    await using graph = await createSourceGraph(sources);
+    return new Map(await Promise.all([...subjects].map(async ([id, { uses }]) => [id, await graph.closureOf(uses)] as const)));
   };
-  const closures = options.all ? [] : [closuresOn(onBase, sides.sources.a), closuresOn(onHead, sides.sources.b)];
+  const closures = options.all ? [] : await Promise.all([closuresOn(onBase, sides.sources.a), closuresOn(onHead, sides.sources.b)]);
   const subjectIds = options.all ? [...new Set([...onHead.keys(), ...onBase.keys()])] : selectSubjects(closures, changed);
   const needed: RuntimeName[] = options.all || runtimesFor(closures, changed) === "all" ? RUNTIMES : ["node"];
   const pairs = subjectIds.reduce((sum, id) => sum + (onBase.has(id) ? (onHead.get(id)?.scenarios.length ?? 0) : 0), 0);
