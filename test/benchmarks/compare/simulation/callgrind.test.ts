@@ -140,7 +140,7 @@ describe("measuredCost", () => {
     });
 
     it("reads each call's cost after as many positions as the part's positions line names", () => {
-      const twoPositions = allocating.map((line) => (/^0 /.test(line) ? `0x10 ${line}` : line));
+      const twoPositions = allocating.map((line) => (line.startsWith("0 ") ? `0x10 ${line}` : line));
 
       expect(measuredCost(outputOf(withAllocator({ positions: "instr line", body: twoPositions }), termination), LABEL)).toEqual({ instructions: 89098 - 600 - 80, cycles: 20896997 - 4000 - 500 });
     });

@@ -15,8 +15,9 @@ const MEASUREMENT_ENTRIES = [
 const MEASUREMENT_PACKAGES = ["@codspeed/core", "typescript"];
 
 /** The benchmark files that shape a point's costs: the API drivers, the workers that run them and the simulation around them, without the package they measure. */
-export function harnessFiles(repoRoot: string): string[] {
-  const closure = createSourceGraph(repoRoot).closureOf(MEASUREMENT_ENTRIES.map((module) => ({ module })));
+export async function harnessFiles(repoRoot: string): Promise<string[]> {
+  await using graph = await createSourceGraph(repoRoot);
+  const closure = await graph.closureOf(MEASUREMENT_ENTRIES.map((module) => ({ module })));
   return [...closure].filter((file) => file.startsWith(HARNESS_DIRECTORY)).sort();
 }
 
@@ -27,9 +28,9 @@ export function measurementPackages(): Record<string, string> {
 }
 
 /** A hash of `harnessFiles` and `measurementPackages`, so points measured with a different workload aren't charted alongside each other. */
-export function harnessHash(repoRoot: string): string {
+export async function harnessHash(repoRoot: string): Promise<string> {
   const hash = createHash("sha256");
-  for (const file of harnessFiles(repoRoot)) hash.update(file).update("\0").update(readFileSync(path.join(repoRoot, file))).update("\0");
+  for (const file of await harnessFiles(repoRoot)) hash.update(file).update("\0").update(readFileSync(path.join(repoRoot, file))).update("\0");
   for (const [name, version] of Object.entries(measurementPackages())) hash.update(`${name}@${version}\0`);
   return hash.digest("hex");
 }

@@ -1,6 +1,6 @@
 {
   "name": "replace-content-transformer",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "description": "A low-dependency WHATWG Transformer / Node Transform that rewrites whilst streaming, respecting chunk boundaries",
   "devEngines": {
     "runtime": {
@@ -106,8 +106,8 @@
     "bench:regex-shapes:report": "npm run bench:regex-shapes:report -w test/benchmarks",
     "bench:partial-match-length": "npm run bench:partial-match-length -w test/benchmarks",
     "bench:lookahead-engine": "npm run bench:lookahead-engine -w test/benchmarks",
-    "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "prepare": "simple-git-hooks",
     "prepublishOnly": "npm run build && clean-pkg-json"
   },
@@ -116,7 +116,7 @@
   },
   "lint-staged": {
     "*.{ts,js}": [
-      "eslint --fix"
+      "oxlint --fix --no-error-on-unmatched-pattern"
     ]
   },
   "publishConfig": {
@@ -127,27 +127,22 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
-    "@eslint/js": "^10.0.1",
     "@fast-check/vitest": "^0.6.0",
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/vitest-runner": "^10.1.1",
     "@types/bun": "^1.4.4",
     "@types/deno": "^2.5.0",
-    "@types/node": "^25.7.0",
-    "@typescript-eslint/eslint-plugin": "^8.58.0",
-    "@typescript-eslint/parser": "^8.58.0",
+    "@types/node": "^26.6.12",
     "@typescript/lib-es2022": "file:types/lib-es2022",
     "@vitest/coverage-v8": "^5.0.4",
     "clean-pkg-json": "^2.0.0",
-    "eslint": "^10.15.0",
-    "eslint-plugin-vitest-globals": "^1.6.1",
     "fast-check": "^4.11.0",
-    "globals": "^17.4.0",
-    "lint-staged": "^16.4.0",
+    "lint-staged": "^17.7.1",
+    "oxlint": "^1.100.0",
     "regex-partial-match": "^2.2.3",
     "rimraf": "^6.1.4",
     "simple-git-hooks": "^2.13.1",
-    "typescript": "^6.0.2",
+    "typescript": "^7.1.2",
     "vitest": "^5.0.4"
   },
   "overrides": {

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
+import { version as typescriptVersion } from "typescript";
 import type { EraName } from "../subjects/eras.ts";
 import { eraOfCommit, failureOf, mergingPr, shardsOf } from "./commits.ts";
 import { harnessFiles, measurementPackages } from "./harness.ts";
@@ -117,8 +117,8 @@ describe("failureOf", () => {
 describe("harnessFiles", () => {
   it(
     "covers the API drivers and the workers that run them, but not the package they measure",
-    () => {
-      const files = harnessFiles(repoRoot);
+    async () => {
+      const files = await harnessFiles(repoRoot);
 
       expect(files).toEqual(
         expect.arrayContaining(["test/benchmarks/compare/subjects/api.ts", "test/benchmarks/compare/worker.ts", "test/benchmarks/compare/simulation/worker.ts"])
@@ -131,7 +131,7 @@ describe("harnessFiles", () => {
 
 describe("measurementPackages", () => {
   it("gives the installed version of the instrumentation and of the compiler that builds each commit", () => {
-    expect(measurementPackages()).toEqual({ "@codspeed/core": expect.stringMatching(/^\d+\.\d+\.\d+/), typescript: ts.version });
+    expect(measurementPackages()).toEqual({ "@codspeed/core": expect.stringMatching(/^\d+\.\d+\.\d+/), typescript: typescriptVersion });
   });
 });
 
