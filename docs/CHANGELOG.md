@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Updated `regex-partial-match` to `^2.2.3`. A regex search now throws a `RangeError` where it can't tell what a backreference matches more than 512 characters into the text it repeats, rather than risk a wrong match. Whether it throws can depend on where a chunk ends. See [Backreferences](../src/search-strategies/regex/README.md#️-backreferences)
+
+### Fixed
+
+- Matches no longer depend on where a chunk ends in the text a backreference repeats. Previously, one ending more than 64 characters in could change the match
+
 ## [4.2.1] - 2026-12-31
 
 ### Fixed

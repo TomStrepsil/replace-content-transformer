@@ -123,7 +123,7 @@
     "registry": "https://registry.npmjs.org"
   },
   "peerDependencies": {
-    "regex-partial-match": "^2.2.1"
+    "regex-partial-match": "^2.2.3"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
@@ -139,7 +139,7 @@
     "fast-check": "^4.11.0",
     "lint-staged": "^17.7.1",
     "oxlint": "^1.100.0",
-    "regex-partial-match": "^2.2.1",
+    "regex-partial-match": "^2.2.3",
     "rimraf": "^6.1.4",
     "simple-git-hooks": "^2.13.1",
     "typescript": "^7.1.2",

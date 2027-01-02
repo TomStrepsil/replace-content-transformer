@@ -16,7 +16,7 @@
     "npm:lint-staged@^17.7.1": "17.7.1",
     "npm:mitata@^1.0.10": "1.0.34",
     "npm:oxlint@^1.100.0": "1.100.0",
-    "npm:regex-partial-match@^2.2.1": "2.2.1",
+    "npm:regex-partial-match@^2.2.3": "2.2.3",
     "npm:rimraf@^6.1.4": "6.1.4",
     "npm:simple-git-hooks@^2.13.1": "2.13.1",
     "npm:tsx@^4.23.16": "4.23.18",
@@ -2230,7 +2230,8 @@
         "marked",
         "node-emoji",
         "supports-hyperlinks"
-      ]
+      ],
+      "deprecated": true
     },
     "marked@9.1.6": {
       "integrity": "sha512-jcByLnIFkd5gSXZmjNvS1TlmRhCXZjIzHYlaGkPlLIekG55JDR2Z4va9tZwCiP+/RDERiNhMOFu01xd6O5ct1Q==",
@@ -2467,8 +2468,8 @@
         "tslib"
       ]
     },
-    "regex-partial-match@2.2.1": {
-      "integrity": "sha512-2iRWG4RDgkT14wOvL7EkEkkQELSEVLwjC6JKf3D91Gd6KM/3v2AvGI5kia4no4xrN8uYSwLps/l8sA1V0VCVQQ=="
+    "regex-partial-match@2.2.3": {
+      "integrity": "sha512-9QtUUV3sZsS4B6aym1XqeZmikQfmhPQI2sWz7dDYbdpd0IkBReLqm1VHbAM2pXX/2mIiRacUhDHBTlqwwBgdNQ=="
     },
     "require-directory@2.1.1": {
       "integrity": "sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q=="
@@ -2897,7 +2898,7 @@
         "npm:fast-check@^4.11.0",
         "npm:lint-staged@^17.7.1",
         "npm:oxlint@^1.100.0",
-        "npm:regex-partial-match@^2.2.1",
+        "npm:regex-partial-match@^2.2.3",
         "npm:rimraf@^6.1.4",
         "npm:simple-git-hooks@^2.13.1",
         "npm:typescript@^7.1.2",

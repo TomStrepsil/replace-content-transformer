@@ -386,16 +386,16 @@ describe("RegexSearchStrategy", () => {
       const tail = ".".repeat(300);
       const input = lead + match + tail;
 
-      it("settles a shorter match unsplit where a search window ends more than 64 code units into what it repeats, as a chunk ending there would", () => {
+      it("finds the whole match where a search window ends more than 64 code units into what it repeats", () => {
         expect(
           collectCanonicalSearchStrategyResults(
             create(/(\w+)-\1/)({ maxBufferLength: 201 }),
             [input]
           ).segments
         ).toEqual([
-          asText(lead + "a".repeat(35)),
-          asMatch("a".repeat(65) + "-" + "a".repeat(65)),
-          asText("a".repeat(35) + tail)
+          asText(lead),
+          asMatch(match),
+          asText(tail)
         ]);
       });
 
