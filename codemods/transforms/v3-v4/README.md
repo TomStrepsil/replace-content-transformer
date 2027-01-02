@@ -304,7 +304,7 @@ See [Installation](../../../README.md#-installation).
 
 ### Regex matches no longer depend on chunk boundaries
 
-`RegexSearchStrategy` finds the same matches however the input is split, so `/[A-Z]+/` over `"MAT"` + `"CH"` matches `MATCH`, not `MAT` and `CH`. A match that could still grow is held until the next chunk or the end of the stream, so a test that asserts which chunk some output arrives in may change. Assert the joined output instead. The exception is a chunk that ends inside a `v`-flag string of several code points, such as an emoji flag matched by `\p{RGI_Emoji}` (see [Strings of several code points](../../../src/search-strategies/regex/README.md#️-strings-of-several-code-points-v-flag)).
+`RegexSearchStrategy` finds the same matches however the input is split, so `/[A-Z]+/` over `"MAT"` + `"CH"` matches `MATCH`, not `MAT` and `CH`. A match that could still grow is held until the next chunk or the end of the stream, so a test that asserts which chunk some output arrives in may change. Assert the joined output instead. One exception is a chunk that ends inside a `v`-flag string of several code points, such as an emoji flag matched by `\p{RGI_Emoji}` (see [Strings of several code points](../../../src/search-strategies/regex/README.md#️-strings-of-several-code-points-v-flag)). The other is a backreference to a group that can capture more than 513 characters, such as `/(.+)\1/`: where a chunk ends in a long enough repeat, the search can throw a `RangeError`, which errors the stream (see [Backreferences](../../../src/search-strategies/regex/README.md#️-backreferences) for when, and how to avoid it).
 
 ### Regex matches are a `StreamRegexMatch`
 
